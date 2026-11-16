@@ -596,9 +596,86 @@
   /**
    * 08. HOME PAGE ASSETS INTEGRATION (For index.html)
    * Fetches `page_assets` where `page_name = 'home'` and `section_name = 'home-marquee'`
+   * Builds GPU-friendly slides duplicated cleanly for zero-stutter infinite marquee looping.
    */
+  function renderMarqueeSlides(marqueeTrack, items, sourceTag) {
+    const validItems = (items || []).filter((item) => item && item.image_url);
+    if (validItems.length === 0) return;
+
+    // Ensure Set A is wide enough to fill wide viewports before duplicating into Set B
+    const minBaseCount = 6;
+    const baseSlides = [];
+    while (baseSlides.length < minBaseCount) {
+      for (let i = 0; i < validItems.length; i++) {
+        baseSlides.push(validItems[i]);
+        if (baseSlides.length >= minBaseCount && i === validItems.length - 1) break;
+      }
+      if (validItems.length >= minBaseCount) break;
+    }
+
+    const createSlideElement = (item, isDuplicate) => {
+      const slide = document.createElement('div');
+      slide.className = 'marquee-slide';
+      if (isDuplicate) {
+        slide.setAttribute('aria-hidden', 'true');
+      }
+
+      const img = document.createElement('img');
+      img.src = item.image_url;
+      img.alt = isDuplicate ? '' : (item.title || 'Tridimensional Creations Portfolio');
+      img.loading = 'eager';
+      img.decoding = 'async';
+      img.height = 260;
+      img.style.display = 'block';
+      img.style.height = '260px';
+      img.style.width = 'auto';
+      img.style.objectFit = 'cover';
+      img.style.transform = 'translateZ(0)';
+      img.style.backfaceVisibility = 'hidden';
+
+      img.onerror = () => {
+        img.onerror = null;
+        img.src = '/Images/cnc-leaf-petals-door-grill.jpg';
+      };
+
+      slide.appendChild(img);
+      return slide;
+    };
+
+    // Build both Set A and Set B off-DOM to avoid incremental layout reflows
+    const fragment = document.createDocumentFragment();
+    baseSlides.forEach((item) => fragment.appendChild(createSlideElement(item, false)));
+    baseSlides.forEach((item) => fragment.appendChild(createSlideElement(item, true)));
+
+    // Pre-decode initial images before atomic swap to prevent visual pop-in
+    const preloadPromises = validItems.slice(0, 6).map((item) => {
+      const preloader = new Image();
+      preloader.src = item.image_url;
+      if (typeof preloader.decode === 'function') {
+        return preloader.decode().catch(() => {});
+      }
+      return Promise.resolve();
+    });
+
+    const timeoutPromise = new Promise((resolve) => setTimeout(resolve, 600));
+
+    Promise.race([Promise.allSettled(preloadPromises), timeoutPromise]).then(() => {
+      requestAnimationFrame(() => {
+        marqueeTrack.style.animation = 'none';
+        marqueeTrack.innerHTML = '';
+        marqueeTrack.appendChild(fragment);
+        marqueeTrack.dataset.marqueeSource = sourceTag;
+        // Commit layout once off-frame then re-enable GPU compositor animation
+        void marqueeTrack.offsetWidth;
+        marqueeTrack.style.animation = '';
+      });
+    });
+  }
+
   async function initHomePageAssets() {
-    const marqueeTrack = document.querySelector('.marquee-track');
+    const marqueeTrack =
+      document.querySelector('.infinite-marquee-section .marquee-track') ||
+      document.querySelector('.marquee-viewport .marquee-track');
     if (!marqueeTrack) return;
 
     try {
@@ -614,21 +691,7 @@
 
       if (error || !data || data.length === 0) return;
 
-      // Build Set A & Set B
-      marqueeTrack.innerHTML = '';
-      const setA = data.map((item) => `
-        <div class="marquee-slide">
-          <img src="${item.image_url}" alt="${item.title}" loading="lazy" />
-        </div>
-      `).join('');
-
-      const setB = data.map((item) => `
-        <div class="marquee-slide" aria-hidden="true">
-          <img src="${item.image_url}" alt="${item.title}" loading="lazy" />
-        </div>
-      `).join('');
-
-      marqueeTrack.innerHTML = setA + setB;
+      renderMarqueeSlides(marqueeTrack, data, 'page_assets');
       console.log(`Populated ${data.length} custom home marquee slides from Supabase page_assets.`);
     } catch (err) {
       console.warn('Home page assets note:', err);

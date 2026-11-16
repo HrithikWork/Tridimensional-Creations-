@@ -87,45 +87,86 @@ export async function loadHomepageMarquee() {
       return;
     }
 
-    // Step 3: Clear the innerHTML of the .marquee-track container
-    marqueeTrack.innerHTML = '';
+    // Avoid overriding if main.js already populated custom home-marquee page_assets
+    if (marqueeTrack.dataset.marqueeSource === 'page_assets') {
+      return;
+    }
 
-    // Step 4: Build "Set A"
-    const setAFragment = document.createDocumentFragment();
-    data.forEach((item) => {
+    const validItems = data.filter((item) => item && item.image_url);
+    if (validItems.length === 0) return;
+
+    // Ensure Set A covers wide viewports before duplicating into Set B
+    const minBaseCount = 6;
+    const baseSlides = [];
+    while (baseSlides.length < minBaseCount) {
+      for (let i = 0; i < validItems.length; i++) {
+        baseSlides.push(validItems[i]);
+        if (baseSlides.length >= minBaseCount && i === validItems.length - 1) break;
+      }
+      if (validItems.length >= minBaseCount) break;
+    }
+
+    const buildSlide = (item, isDuplicate) => {
       const slide = document.createElement('div');
       slide.className = 'marquee-slide';
+      if (isDuplicate) {
+        slide.setAttribute('aria-hidden', 'true');
+      }
 
       const img = document.createElement('img');
       img.src = item.image_url;
-      img.alt = item.title || 'Tridimensional Creations Portfolio';
-      img.loading = 'lazy';
+      img.alt = isDuplicate ? '' : (item.title || 'Tridimensional Creations Portfolio');
+      img.loading = 'eager';
+      img.decoding = 'async';
+      img.height = 260;
+      img.style.display = 'block';
+      img.style.height = '260px';
+      img.style.width = 'auto';
+      img.style.objectFit = 'cover';
+      img.style.transform = 'translateZ(0)';
+      img.style.backfaceVisibility = 'hidden';
+
+      img.onerror = () => {
+        img.onerror = null;
+        img.src = '/Images/cnc-leaf-petals-door-grill.jpg';
+      };
 
       slide.appendChild(img);
-      setAFragment.appendChild(slide);
+      return slide;
+    };
+
+    const fragment = document.createDocumentFragment();
+    baseSlides.forEach((item) => fragment.appendChild(buildSlide(item, false)));
+    baseSlides.forEach((item) => fragment.appendChild(buildSlide(item, true)));
+
+    const preloadPromises = validItems.slice(0, 6).map((item) => {
+      const preloader = new Image();
+      preloader.src = item.image_url;
+      if (typeof preloader.decode === 'function') {
+        return preloader.decode().catch(() => {});
+      }
+      return Promise.resolve();
     });
 
-    // Step 5: Build "Set B" (Duplicate set with aria-hidden="true" for accessible infinite looping)
-    const setBFragment = document.createDocumentFragment();
-    data.forEach((item) => {
-      const slide = document.createElement('div');
-      slide.className = 'marquee-slide';
-      slide.setAttribute('aria-hidden', 'true');
+    await Promise.race([
+      Promise.allSettled(preloadPromises),
+      new Promise((resolve) => setTimeout(resolve, 600))
+    ]);
 
-      const img = document.createElement('img');
-      img.src = item.image_url;
-      img.alt = item.title || '';
-      img.loading = 'lazy';
+    if (marqueeTrack.dataset.marqueeSource === 'page_assets') {
+      return;
+    }
 
-      slide.appendChild(img);
-      setBFragment.appendChild(slide);
+    requestAnimationFrame(() => {
+      marqueeTrack.style.animation = 'none';
+      marqueeTrack.innerHTML = '';
+      marqueeTrack.appendChild(fragment);
+      marqueeTrack.dataset.marqueeSource = 'portfolio_galleries';
+      void marqueeTrack.offsetWidth;
+      marqueeTrack.style.animation = '';
     });
 
-    // Step 6: Append both sets to .marquee-track
-    marqueeTrack.appendChild(setAFragment);
-    marqueeTrack.appendChild(setBFragment);
-
-    console.log(`Successfully loaded ${data.length} showcase slides from Supabase portfolio_galleries.`);
+    console.log(`Successfully loaded ${validItems.length} showcase slides from Supabase portfolio_galleries.`);
   } catch (err) {
     console.error('Error in loadHomepageMarquee:', err);
   }

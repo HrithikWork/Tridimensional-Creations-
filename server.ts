@@ -10,7 +10,8 @@ const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
 const app = express();
-const PORT = process.env.PORT ? parseInt(process.env.PORT, 10) : 3000;
+// AI Studio dev environment routes traffic to port 3000; nginx reverse-proxy occupies port 8080.
+const PORT = 3000;
 const isProduction = process.env.NODE_ENV === 'production';
 
 // Parse incoming JSON and urlencoded form payloads
