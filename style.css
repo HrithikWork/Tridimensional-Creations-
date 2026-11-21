@@ -100,7 +100,7 @@ html {
   color: #6B1326;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
-  overflow-x: hidden;
+  overflow-x: clip;
 }
 
 body {
@@ -117,7 +117,7 @@ body {
   min-height: 100vh;
   display: flex;
   flex-direction: column;
-  overflow-x: hidden;
+  overflow-x: clip;
 }
 
 /* Global text color rule for all designated text elements */
@@ -304,11 +304,24 @@ p:last-child {
   -webkit-backdrop-filter: blur(12px);
   border-bottom: 1px solid rgba(107, 19, 38, 0.15);
   z-index: 1000;
-  transition: var(--transition-subtle);
+  opacity: 1;
+  transform: translate3d(0, 0, 0);
+  will-change: opacity, transform;
+  transition:
+    opacity 0.42s cubic-bezier(0.22, 1, 0.36, 1),
+    transform 0.42s cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 0.3s cubic-bezier(0.25, 0.8, 0.25, 1),
+    background-color 0.3s cubic-bezier(0.25, 0.8, 0.25, 1);
 }
 
 .site-header.is-scrolled {
   box-shadow: 0 4px 20px rgba(107, 19, 38, 0.07);
+}
+
+.site-header.is-hidden-at-footer {
+  opacity: 0;
+  transform: translate3d(0, -24px, 0);
+  pointer-events: none;
 }
 
 .site-header .container,

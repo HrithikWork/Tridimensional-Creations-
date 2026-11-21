@@ -854,6 +854,11 @@
             <form id="catalog-form">
               <input type="hidden" id="catalog-edit-id" value="" />
 
+              <div class="admin-form-group" style="margin-bottom: 1rem;">
+                <label class="admin-label" for="capabilityPreviewInput">Category / Capability Preview Card Image (<code>catalog-images</code>)</label>
+                <input type="file" id="capabilityPreviewInput" accept="image/*" class="admin-input" />
+              </div>
+
               <!-- Drag & Drop Zone -->
               <div class="drop-zone" id="catalog-drop-zone">
                 <input type="file" id="catalog-file-input" accept="image/*" style="display: none;" />
@@ -984,7 +989,7 @@
               <div>
                 <h3 id="blog-form-heading">Publish Studio Journal Article</h3>
                 <p style="font-size: 0.8125rem; color: var(--admin-muted); margin: 4px 0 0 0;">
-                  Target bucket: <code>blog-images</code>. Renders on <code>blog.html</code> and detailed reads on <code>article.html</code>.
+                  Target bucket: <code>blog-images</code>. Saves cover URL to <code>cover_image_url</code> and renders dynamically on <code>blog.html</code> and <code>article.html</code>.
                 </p>
               </div>
               <button id="cancel-blog-edit-btn" class="admin-btn admin-btn-secondary admin-btn-sm" style="display: none;">
@@ -995,25 +1000,38 @@
             <form id="blog-form">
               <input type="hidden" id="blog-edit-id" value="" />
 
-              <!-- Drag & Drop Zone -->
-              <div class="drop-zone" id="blog-drop-zone">
-                <input type="file" id="blog-file-input" accept="image/*" style="display: none;" />
-                <div class="drop-zone-icon">
-                  <svg width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
-                    <path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"></path>
-                    <path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"></path>
-                  </svg>
-                </div>
-                <div class="drop-zone-text">Click or drag editorial cover photograph here</div>
-                <div class="drop-zone-sub">Uploads to <code>blog-images</code> bucket (16:9 recommended)</div>
+              <div class="admin-form-group" style="margin-bottom: 1rem;">
+                <label class="admin-label" for="blogCoverInput">Blog Cover / Preview Image</label>
+                <input type="file" id="blogCoverInput" accept="image/*" class="admin-input" />
+              </div>
 
-                <div class="preview-thumbnail-wrap" id="blog-preview-wrap">
-                  <img src="" alt="Preview" class="preview-thumbnail-img" id="blog-preview-img" />
-                  <div style="text-align: left;">
-                    <span id="blog-preview-name" style="font-size: 0.75rem; font-weight: 600; display: block;"></span>
-                    <span id="blog-preview-status" style="font-size: 0.6875rem; color: var(--admin-success);">Ready to upload</span>
+              <!-- Dedicated Blog Cover Image File Uploader -->
+              <div class="admin-form-group" style="margin-bottom: 1.25rem;">
+                <label class="admin-label" for="blog-file-input">Dedicated Blog Cover Image Uploader (<code>blog-images</code> &rarr; <code>cover_image_url</code>)</label>
+                <div class="drop-zone" id="blog-drop-zone" style="margin-bottom: 0.75rem;">
+                  <div class="drop-zone-icon">
+                    <svg width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+                      <path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"></path>
+                      <path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"></path>
+                    </svg>
+                  </div>
+                  <div class="drop-zone-text">Click or drag editorial cover photograph here</div>
+                  <div class="drop-zone-sub" style="margin-bottom: 0.75rem;">Uploads directly to <code>blog-images</code> bucket (PNG, JPG, WEBP • 16:9 recommended)</div>
+                  <div style="display: flex; justify-content: center;">
+                    <input type="file" id="blog-file-input" accept="image/*" class="admin-input" style="max-width: 340px; padding: 0.4rem 0.6rem; font-size: 0.75rem; background: #FFFFFF;" onclick="event.stopPropagation();" />
+                  </div>
+
+                  <div class="preview-thumbnail-wrap" id="blog-preview-wrap">
+                    <img src="" alt="Blog Cover Preview" class="preview-thumbnail-img" id="blog-preview-img" />
+                    <div style="text-align: left;">
+                      <span id="blog-preview-name" style="font-size: 0.75rem; font-weight: 600; display: block;"></span>
+                      <span id="blog-preview-status" style="font-size: 0.6875rem; color: var(--admin-success);">Ready to upload to blog-images</span>
+                    </div>
                   </div>
                 </div>
+
+                <label class="admin-label" for="blog-cover-url" style="font-size: 0.6875rem;">Cover Image URL (<code>cover_image_url</code> — auto-filled on upload or paste external URL)</label>
+                <input type="url" id="blog-cover-url" class="admin-input" placeholder="https://.../storage/v1/object/public/blog-images/..." />
               </div>
 
               <div class="form-grid-3">
@@ -1095,15 +1113,137 @@
         </section>
 
         <!-- ================================================================
-             TAB 5: HOME & ABOUT PAGE ASSETS
+             TAB 5: HOME & ABOUT PAGE ASSETS (STATIC PREVIEWS & CAPABILITY CARDS)
              ================================================================ -->
         <section class="admin-tab-pane" id="tab-assets">
+          <!-- Quick Dedicated Slot Image Uploaders for All Static Previews & Capability Cards -->
           <div class="admin-panel">
             <div class="admin-panel-title-bar">
               <div>
-                <h3 id="asset-form-heading">Upload Page Visual Asset</h3>
+                <h3>Static Preview &amp; Capability Card Image Slots</h3>
                 <p style="font-size: 0.8125rem; color: var(--admin-muted); margin: 4px 0 0 0;">
-                  Target bucket: <code>site-assets</code>. Manages marquee slides on <code>index.html</code> and the foundation photo on <code>about.html</code>.
+                  Directly upload and replace images for every Homepage Category Preview Card and About Page Visual Slot via the <code>site-assets</code> bucket and <code>page_assets</code> table.
+                </p>
+              </div>
+            </div>
+
+            <div class="form-grid-3" id="static-asset-slots-grid">
+              <!-- Slot 1: Home Category Card 1 -->
+              <div class="static-slot-card" data-slot-section="home-app-decor" data-slot-page="home" style="border: 1px solid var(--admin-border); border-radius: 6px; padding: 1rem; background: #FAF8F8; display: flex; flex-direction: column; gap: 0.65rem;">
+                <div style="display: flex; justify-content: space-between; align-items: center;">
+                  <span class="source-badge">Homepage Card 01</span>
+                  <code style="font-size: 0.6875rem;">home-app-decor</code>
+                </div>
+                <strong style="font-size: 0.875rem; color: var(--admin-primary);">Custom Home Decor Preview</strong>
+                <div style="height: 130px; border: 1px solid var(--admin-border); border-radius: 4px; background: #FFFFFF; overflow: hidden; display: flex; align-items: center; justify-content: center;">
+                  <img id="slot-preview-home-app-decor" src="" alt="Custom Home Decor Preview" style="width: 100%; height: 100%; object-fit: cover; display: none;" />
+                  <span id="slot-empty-home-app-decor" style="font-size: 0.75rem; color: var(--admin-muted);">Default SVG graphic active</span>
+                </div>
+                <label class="admin-label" for="slot-file-home-app-decor" style="font-size: 0.6875rem;">Upload Card Image (<code>site-assets</code>)</label>
+                <input type="file" id="slot-file-home-app-decor" accept="image/*" class="admin-input slot-file-input" style="padding: 0.4rem; font-size: 0.75rem;" />
+                <button type="button" class="admin-btn admin-btn-primary admin-btn-sm slot-upload-btn" data-slot-section="home-app-decor" data-slot-page="home" data-slot-title="Custom Home Decor Preview" data-slot-order="1">
+                  Upload &amp; Save Card 01
+                </button>
+              </div>
+
+              <!-- Slot 2: Home Category Card 2 -->
+              <div class="static-slot-card" data-slot-section="home-app-furniture" data-slot-page="home" style="border: 1px solid var(--admin-border); border-radius: 6px; padding: 1rem; background: #FAF8F8; display: flex; flex-direction: column; gap: 0.65rem;">
+                <div style="display: flex; justify-content: space-between; align-items: center;">
+                  <span class="source-badge">Homepage Card 02</span>
+                  <code style="font-size: 0.6875rem;">home-app-furniture</code>
+                </div>
+                <strong style="font-size: 0.875rem; color: var(--admin-primary);">Furniture &amp; Woodworking Preview</strong>
+                <div style="height: 130px; border: 1px solid var(--admin-border); border-radius: 4px; background: #FFFFFF; overflow: hidden; display: flex; align-items: center; justify-content: center;">
+                  <img id="slot-preview-home-app-furniture" src="" alt="Furniture & Woodworking Preview" style="width: 100%; height: 100%; object-fit: cover; display: none;" />
+                  <span id="slot-empty-home-app-furniture" style="font-size: 0.75rem; color: var(--admin-muted);">Default SVG graphic active</span>
+                </div>
+                <label class="admin-label" for="slot-file-home-app-furniture" style="font-size: 0.6875rem;">Upload Card Image (<code>site-assets</code>)</label>
+                <input type="file" id="slot-file-home-app-furniture" accept="image/*" class="admin-input slot-file-input" style="padding: 0.4rem; font-size: 0.75rem;" />
+                <button type="button" class="admin-btn admin-btn-primary admin-btn-sm slot-upload-btn" data-slot-section="home-app-furniture" data-slot-page="home" data-slot-title="Furniture & Woodworking Preview" data-slot-order="2">
+                  Upload &amp; Save Card 02
+                </button>
+              </div>
+
+              <!-- Slot 3: Home Category Card 3 -->
+              <div class="static-slot-card" data-slot-section="home-app-retail" data-slot-page="home" style="border: 1px solid var(--admin-border); border-radius: 6px; padding: 1rem; background: #FAF8F8; display: flex; flex-direction: column; gap: 0.65rem;">
+                <div style="display: flex; justify-content: space-between; align-items: center;">
+                  <span class="source-badge">Homepage Card 03</span>
+                  <code style="font-size: 0.6875rem;">home-app-retail</code>
+                </div>
+                <strong style="font-size: 0.875rem; color: var(--admin-primary);">Retail &amp; Event Displays Preview</strong>
+                <div style="height: 130px; border: 1px solid var(--admin-border); border-radius: 4px; background: #FFFFFF; overflow: hidden; display: flex; align-items: center; justify-content: center;">
+                  <img id="slot-preview-home-app-retail" src="" alt="Retail & Event Displays Preview" style="width: 100%; height: 100%; object-fit: cover; display: none;" />
+                  <span id="slot-empty-home-app-retail" style="font-size: 0.75rem; color: var(--admin-muted);">Default SVG graphic active</span>
+                </div>
+                <label class="admin-label" for="slot-file-home-app-retail" style="font-size: 0.6875rem;">Upload Card Image (<code>site-assets</code>)</label>
+                <input type="file" id="slot-file-home-app-retail" accept="image/*" class="admin-input slot-file-input" style="padding: 0.4rem; font-size: 0.75rem;" />
+                <button type="button" class="admin-btn admin-btn-primary admin-btn-sm slot-upload-btn" data-slot-section="home-app-retail" data-slot-page="home" data-slot-title="Retail & Event Displays Preview" data-slot-order="3">
+                  Upload &amp; Save Card 03
+                </button>
+              </div>
+
+              <!-- Slot 4: Home Category Card 4 -->
+              <div class="static-slot-card" data-slot-section="home-app-art" data-slot-page="home" style="border: 1px solid var(--admin-border); border-radius: 6px; padding: 1rem; background: #FAF8F8; display: flex; flex-direction: column; gap: 0.65rem;">
+                <div style="display: flex; justify-content: space-between; align-items: center;">
+                  <span class="source-badge">Homepage Card 04</span>
+                  <code style="font-size: 0.6875rem;">home-app-art</code>
+                </div>
+                <strong style="font-size: 0.875rem; color: var(--admin-primary);">Figurines &amp; Art Preview</strong>
+                <div style="height: 130px; border: 1px solid var(--admin-border); border-radius: 4px; background: #FFFFFF; overflow: hidden; display: flex; align-items: center; justify-content: center;">
+                  <img id="slot-preview-home-app-art" src="" alt="Figurines & Art Preview" style="width: 100%; height: 100%; object-fit: cover; display: none;" />
+                  <span id="slot-empty-home-app-art" style="font-size: 0.75rem; color: var(--admin-muted);">Default SVG graphic active</span>
+                </div>
+                <label class="admin-label" for="slot-file-home-app-art" style="font-size: 0.6875rem;">Upload Card Image (<code>site-assets</code>)</label>
+                <input type="file" id="slot-file-home-app-art" accept="image/*" class="admin-input slot-file-input" style="padding: 0.4rem; font-size: 0.75rem;" />
+                <button type="button" class="admin-btn admin-btn-primary admin-btn-sm slot-upload-btn" data-slot-section="home-app-art" data-slot-page="home" data-slot-title="Figurines & Art Preview" data-slot-order="4">
+                  Upload &amp; Save Card 04
+                </button>
+              </div>
+
+              <!-- Slot 5: About Page Foundation Story Image -->
+              <div class="static-slot-card" data-slot-section="foundation-story" data-slot-page="about" style="border: 1px solid var(--admin-border); border-radius: 6px; padding: 1rem; background: #FAF8F8; display: flex; flex-direction: column; gap: 0.65rem;">
+                <div style="display: flex; justify-content: space-between; align-items: center;">
+                  <span class="source-badge">About Us Story</span>
+                  <code style="font-size: 0.6875rem;">foundation-story</code>
+                </div>
+                <strong style="font-size: 0.875rem; color: var(--admin-primary);">Foundation Story Photo (.foundation-img)</strong>
+                <div style="height: 130px; border: 1px solid var(--admin-border); border-radius: 4px; background: #FFFFFF; overflow: hidden; display: flex; align-items: center; justify-content: center;">
+                  <img id="slot-preview-foundation-story" src="" alt="Foundation Story Photo" style="width: 100%; height: 100%; object-fit: cover; display: none;" />
+                  <span id="slot-empty-foundation-story" style="font-size: 0.75rem; color: var(--admin-muted);">Default placeholder image</span>
+                </div>
+                <label class="admin-label" for="slot-file-foundation-story" style="font-size: 0.6875rem;">Upload Story Image (<code>site-assets</code>)</label>
+                <input type="file" id="slot-file-foundation-story" accept="image/*" class="admin-input slot-file-input" style="padding: 0.4rem; font-size: 0.75rem;" />
+                <button type="button" class="admin-btn admin-btn-primary admin-btn-sm slot-upload-btn" data-slot-section="foundation-story" data-slot-page="about" data-slot-title="Tridimensional Creation Studio Foundation" data-slot-order="1">
+                  Upload &amp; Save Foundation Photo
+                </button>
+              </div>
+
+              <!-- Slot 6: About Page Studio Hero Visual -->
+              <div class="static-slot-card" data-slot-section="about-hero" data-slot-page="about" style="border: 1px solid var(--admin-border); border-radius: 6px; padding: 1rem; background: #FAF8F8; display: flex; flex-direction: column; gap: 0.65rem;">
+                <div style="display: flex; justify-content: space-between; align-items: center;">
+                  <span class="source-badge">About Us Hero</span>
+                  <code style="font-size: 0.6875rem;">about-hero</code>
+                </div>
+                <strong style="font-size: 0.875rem; color: var(--admin-primary);">About Hero Spindle / Atelier Visual</strong>
+                <div style="height: 130px; border: 1px solid var(--admin-border); border-radius: 4px; background: #FFFFFF; overflow: hidden; display: flex; align-items: center; justify-content: center;">
+                  <img id="slot-preview-about-hero" src="" alt="About Hero Visual" style="width: 100%; height: 100%; object-fit: cover; display: none;" />
+                  <span id="slot-empty-about-hero" style="font-size: 0.75rem; color: var(--admin-muted);">Default spindle vector visual</span>
+                </div>
+                <label class="admin-label" for="slot-file-about-hero" style="font-size: 0.6875rem;">Upload Hero Image (<code>site-assets</code>)</label>
+                <input type="file" id="slot-file-about-hero" accept="image/*" class="admin-input slot-file-input" style="padding: 0.4rem; font-size: 0.75rem;" />
+                <button type="button" class="admin-btn admin-btn-primary admin-btn-sm slot-upload-btn" data-slot-section="about-hero" data-slot-page="about" data-slot-title="About Studio Hero Visual" data-slot-order="2">
+                  Upload &amp; Save Hero Visual
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <div class="admin-panel">
+            <div class="admin-panel-title-bar">
+              <div>
+                <h3 id="asset-form-heading">Upload Marquee Slide or Custom Page Asset</h3>
+                <p style="font-size: 0.8125rem; color: var(--admin-muted); margin: 4px 0 0 0;">
+                  Target bucket: <code>site-assets</code>. Manages homepage marquee slides, capability preview cards, and About page visuals in <code>page_assets</code>.
                 </p>
               </div>
               <button id="cancel-asset-edit-btn" class="admin-btn admin-btn-secondary admin-btn-sm" style="display: none;">
@@ -1114,9 +1254,13 @@
             <form id="asset-form">
               <input type="hidden" id="asset-edit-id" value="" />
 
-              <!-- Drag & Drop Zone -->
+              <div class="admin-form-group" style="margin-bottom: 1rem;">
+                <label class="admin-label" for="aboutAssetInput">About Page Image Upload / Replacement</label>
+                <input type="file" id="aboutAssetInput" accept="image/*" class="admin-input" />
+              </div>
+
+              <!-- Drag & Drop Zone + Explicit File Input -->
               <div class="drop-zone" id="asset-drop-zone">
-                <input type="file" id="asset-file-input" accept="image/*" style="display: none;" />
                 <div class="drop-zone-icon">
                   <svg width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
                     <polygon points="12 2 2 7 12 12 22 7 12 2"></polygon>
@@ -1125,7 +1269,10 @@
                   </svg>
                 </div>
                 <div class="drop-zone-text">Click or drag site asset / photograph here</div>
-                <div class="drop-zone-sub">Uploads to <code>site-assets</code> bucket</div>
+                <div class="drop-zone-sub" style="margin-bottom: 0.75rem;">Uploads to <code>site-assets</code> bucket</div>
+                <div style="display: flex; justify-content: center;">
+                  <input type="file" id="asset-file-input" accept="image/*" class="admin-input" style="max-width: 340px; padding: 0.4rem 0.6rem; font-size: 0.75rem; background: #FFFFFF;" onclick="event.stopPropagation();" />
+                </div>
 
                 <div class="preview-thumbnail-wrap" id="asset-preview-wrap">
                   <img src="" alt="Preview" class="preview-thumbnail-img" id="asset-preview-img" />
@@ -1136,7 +1283,7 @@
                 </div>
               </div>
 
-              <div class="form-grid-3">
+              <div class="form-grid-2">
                 <div class="admin-form-group">
                   <label class="admin-label" for="asset-page">Target Page *</label>
                   <select id="asset-page" class="admin-select" required>
@@ -1146,17 +1293,29 @@
                 </div>
 
                 <div class="admin-form-group">
-                  <label class="admin-label" for="asset-section">Target Section *</label>
+                  <label class="admin-label" for="asset-section">Target Section / Slot *</label>
                   <select id="asset-section" class="admin-select" required>
-                    <option value="home-marquee">Homepage Infinite Marquee Carousel</option>
-                    <option value="home-applications">Homepage Capabilities Showcase</option>
-                    <option value="foundation-story">About Us Foundation Story Image (.foundation-img)</option>
+                    <option value="home-marquee">Homepage: Infinite Marquee Carousel Slide</option>
+                    <option value="home-app-decor">Homepage Preview Card 1: Custom Home Decor</option>
+                    <option value="home-app-furniture">Homepage Preview Card 2: Furniture &amp; Woodworking</option>
+                    <option value="home-app-retail">Homepage Preview Card 3: Retail &amp; Event Displays</option>
+                    <option value="home-app-art">Homepage Preview Card 4: Figurines &amp; Art</option>
+                    <option value="home-applications">Homepage: Category Showcase (Match Sort Order 1–4)</option>
+                    <option value="foundation-story">About Us: Foundation Story Image (.foundation-img)</option>
+                    <option value="about-hero">About Us: Studio Hero Showcase Visual</option>
                   </select>
                 </div>
+              </div>
 
+              <div class="form-grid-2">
                 <div class="admin-form-group">
                   <label class="admin-label" for="asset-title">Title / Alt Text *</label>
                   <input type="text" id="asset-title" class="admin-input" placeholder="e.g., Studio 5-Axis CNC Milling Showcase" required />
+                </div>
+
+                <div class="admin-form-group">
+                  <label class="admin-label" for="asset-sort-order">Display Order (<code>sort_order</code>)</label>
+                  <input type="number" id="asset-sort-order" class="admin-input" value="0" min="0" max="999" />
                 </div>
               </div>
 
@@ -1180,15 +1339,16 @@
                   <tr>
                     <th>Thumbnail</th>
                     <th>Target Page</th>
-                    <th>Section Target</th>
+                    <th>Section / Slot</th>
                     <th>Title / Alt</th>
+                    <th>Order</th>
                     <th>Created</th>
                     <th>Actions</th>
                   </tr>
                 </thead>
                 <tbody id="assets-tbody">
                   <tr>
-                    <td colspan="6" style="text-align: center; padding: 2rem; color: var(--admin-muted);">
+                    <td colspan="7" style="text-align: center; padding: 2rem; color: var(--admin-muted);">
                       Loading site assets...
                     </td>
                   </tr>

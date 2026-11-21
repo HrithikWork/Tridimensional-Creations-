@@ -44,7 +44,7 @@ export async function loadBlogGrid() {
     }
 
     grid.innerHTML = data.map((post) => {
-      const coverUrl = post.cover_image || 'https://images.unsplash.com/photo-1581092160607-ee22621dd758?auto=format&fit=crop&w=800&q=80';
+      const coverUrl = post.cover_image_url || post.cover_image || 'https://images.unsplash.com/photo-1581092160607-ee22621dd758?auto=format&fit=crop&w=800&q=80';
       const title = post.title || 'Studio Fabrication Journal';
       const category = post.category_badge || 'CNC Engineering';
       const readTime = post.reading_time || '5 Min';
@@ -131,10 +131,11 @@ export async function loadArticleDetail() {
     if (timeEl) timeEl.textContent = post.reading_time || '5 min read';
 
     const heroWrap = document.querySelector('.article-hero-wrap');
-    if (heroWrap && post.cover_image) {
+    const heroCoverUrl = post.cover_image_url || post.cover_image;
+    if (heroWrap && heroCoverUrl) {
       heroWrap.innerHTML = `
         <img 
-          src="${post.cover_image}" 
+          src="${heroCoverUrl}" 
           alt="${post.title}" 
           style="width: 100%; height: 100%; object-fit: cover;"
           onerror="this.onerror=null; this.src='https://images.unsplash.com/photo-1581092160607-ee22621dd758?auto=format&fit=crop&w=1200&q=80';"

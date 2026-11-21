@@ -236,6 +236,58 @@ function clearDropZonePreview(previewWrapId, previewImgId, previewNameId, stateK
   if (previewName) previewName.textContent = '';
 }
 
+/**
+ * Parses a Supabase Storage public URL into { bucket, objectPath }.
+ * Returns null for external URLs (e.g. Unsplash) or local static paths.
+ */
+function parseSupabaseStorageUrl(publicUrl) {
+  if (!publicUrl || typeof publicUrl !== 'string') return null;
+  const trimmed = publicUrl.trim();
+  const marker = '/storage/v1/object/public/';
+  const idx = trimmed.indexOf(marker);
+  if (idx === -1) return null;
+
+  const remainder = trimmed.slice(idx + marker.length).split(/[?#]/)[0];
+  const slashIdx = remainder.indexOf('/');
+  if (slashIdx <= 0) return null;
+
+  const bucket = decodeURIComponent(remainder.slice(0, slashIdx));
+  const objectPath = decodeURIComponent(remainder.slice(slashIdx + 1));
+  if (!bucket || !objectPath) return null;
+
+  const knownBuckets = Object.values(BUCKETS);
+  if (!knownBuckets.includes(bucket)) return null;
+
+  return { bucket, objectPath };
+}
+
+/**
+ * Safely removes a Supabase Storage object referenced by a public URL.
+ * Non-fatal if the URL is external/local or the file was already removed.
+ */
+async function removeStorageObjectByUrl(publicUrl, fallbackBucket = null) {
+  const parsed = parseSupabaseStorageUrl(publicUrl);
+  if (!parsed) return { skipped: true };
+
+  const targetBucket = parsed.bucket || fallbackBucket;
+  if (!targetBucket || !parsed.objectPath) return { skipped: true };
+
+  try {
+    const { error } = await supabase.storage
+      .from(targetBucket)
+      .remove([parsed.objectPath]);
+
+    if (error) {
+      console.warn(`[Storage] Could not remove ${targetBucket}/${parsed.objectPath}:`, error.message);
+      return { ok: false, error: error.message };
+    }
+    return { ok: true, bucket: targetBucket, path: parsed.objectPath };
+  } catch (err) {
+    console.warn(`[Storage] Exception removing ${targetBucket}/${parsed.objectPath}:`, err.message);
+    return { ok: false, error: err.message };
+  }
+}
+
 // ==============================================================================
 // 4. TAB 1: CUSTOMER INQUIRIES & APPOINTMENTS CONTROLLER
 // ==============================================================================
@@ -244,14 +296,14 @@ async function loadInquiries() {
   const countBadge = document.getElementById('count-inquiries');
 
   try {
-    // Try primary table customer_inquiries
+    // Fetch every individual submission row from customer_inquiries (preserving repeat emails)
     let { data, error } = await supabase
       .from('customer_inquiries')
       .select('*')
       .order('created_at', { ascending: false });
 
-    // Fallback to quotes_and_appointments if customer_inquiries is not yet created
-    if (error || !data) {
+    // Only fall back to quotes_and_appointments if customer_inquiries query errors
+    if (error) {
       const fallback = await supabase
         .from('quotes_and_appointments')
         .select('*')
@@ -259,13 +311,34 @@ async function loadInquiries() {
       data = fallback.data || [];
     }
 
-    state.inquiries = data || [];
+    state.inquiries = Array.isArray(data) ? data : [];
     countBadge.textContent = state.inquiries.length;
-    renderInquiriesTable(state.inquiries);
+
+    const searchInput = document.getElementById('inquiries-search');
+    const activeQuery = searchInput ? searchInput.value.toLowerCase().trim() : '';
+    if (activeQuery) {
+      renderInquiriesTable(filterInquiries(state.inquiries, activeQuery));
+    } else {
+      renderInquiriesTable(state.inquiries);
+    }
   } catch (err) {
     console.error('Error fetching customer inquiries:', err);
     tbody.innerHTML = `<tr><td colspan="9" style="text-align: center; color: #C0392B;">Error loading inquiries: ${err.message}</td></tr>`;
   }
+}
+
+function filterInquiries(items, query) {
+  if (!query) return items;
+  return items.filter((item) => {
+    return (
+      (item.full_name && item.full_name.toLowerCase().includes(query)) ||
+      (item.email && item.email.toLowerCase().includes(query)) ||
+      (item.phone && item.phone.toLowerCase().includes(query)) ||
+      (item.product_title && item.product_title.toLowerCase().includes(query)) ||
+      (item.service_type && item.service_type.toLowerCase().includes(query)) ||
+      (item.message && item.message.toLowerCase().includes(query))
+    );
+  });
 }
 
 function renderInquiriesTable(items) {
@@ -284,8 +357,7 @@ function renderInquiriesTable(items) {
   tbody.innerHTML = items.map((item) => {
     const source = item.source || (item.product_title ? 'Product Quote' : 'Studio Appointment');
     const status = item.status || 'New';
-    const statusClass = `status-${status.toLowerCase().replace(/\s+/g, '')}`;
-    const fileUrl = item.reference_file_url || item.uploaded_file_url;
+    const fileUrl = item.reference_file_url || item.uploaded_file_url || '';
     const fileName = item.reference_file_name || 'Download File';
 
     // Format WhatsApp reply message
@@ -317,14 +389,17 @@ function renderInquiriesTable(items) {
         <td style="font-size: 0.75rem; white-space: nowrap;">${dims}</td>
         <td>
           ${fileUrl ? `
-            <a href="${fileUrl}" target="_blank" rel="noopener noreferrer" class="admin-btn admin-btn-secondary admin-btn-sm" style="font-size: 0.7rem;">
-              <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
-                <polyline points="7 10 12 15 17 10"></polyline>
-                <line x1="12" y1="15" x2="12" y2="3"></line>
-              </svg>
-              View File
-            </a>
+            <div style="display: flex; flex-direction: column; gap: 0.25rem; align-items: flex-start;">
+              <a href="${fileUrl}" target="_blank" rel="noopener noreferrer" class="admin-btn admin-btn-secondary admin-btn-sm" style="font-size: 0.7rem;" title="${fileName}">
+                <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                  <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+                  <polyline points="7 10 12 15 17 10"></polyline>
+                  <line x1="12" y1="15" x2="12" y2="3"></line>
+                </svg>
+                View File
+              </a>
+              ${item.reference_file_name ? `<span style="font-size: 0.65rem; color: var(--admin-muted); max-width: 140px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;" title="${item.reference_file_name}">${item.reference_file_name}</span>` : ''}
+            </div>
           ` : '<span style="color: var(--admin-muted); font-size: 0.75rem;">No file</span>'}
         </td>
         <td>
@@ -349,16 +424,19 @@ function renderInquiriesTable(items) {
     `;
   }).join('');
 
-  // Attach status change listeners
+  // Attach status change listeners scoped strictly by unique row id
   tbody.querySelectorAll('.inquiry-status-select').forEach((select) => {
     select.addEventListener('change', async (e) => {
       const id = e.target.getAttribute('data-id');
       const newStatus = e.target.value;
       try {
-        await supabase
+        const { error } = await supabase
           .from('customer_inquiries')
           .update({ status: newStatus })
           .eq('id', id);
+        if (error) throw error;
+        const matched = state.inquiries.find((entry) => String(entry.id) === String(id));
+        if (matched) matched.status = newStatus;
         showToast(`Status updated to "${newStatus}".`);
       } catch (err) {
         showToast('Error updating status: ' + err.message, true);
@@ -366,13 +444,14 @@ function renderInquiriesTable(items) {
     });
   });
 
-  // Attach delete listeners
+  // Attach delete listeners scoped strictly by unique row id
   tbody.querySelectorAll('.delete-inquiry-btn').forEach((btn) => {
     btn.addEventListener('click', async (e) => {
       const id = e.target.getAttribute('data-id');
       if (confirm('Are you sure you want to delete this customer inquiry?')) {
         try {
-          await supabase.from('customer_inquiries').delete().eq('id', id);
+          const { error } = await supabase.from('customer_inquiries').delete().eq('id', id);
+          if (error) throw error;
           await supabase.from('quotes_and_appointments').delete().eq('id', id);
           showToast('Inquiry deleted.');
           loadInquiries();
@@ -391,15 +470,7 @@ function initInquiriesSearch() {
   if (searchInput) {
     searchInput.addEventListener('input', (e) => {
       const q = e.target.value.toLowerCase().trim();
-      const filtered = state.inquiries.filter((item) => {
-        return (
-          (item.full_name && item.full_name.toLowerCase().includes(q)) ||
-          (item.email && item.email.toLowerCase().includes(q)) ||
-          (item.phone && item.phone.toLowerCase().includes(q)) ||
-          (item.product_title && item.product_title.toLowerCase().includes(q))
-        );
-      });
-      renderInquiriesTable(filtered);
+      renderInquiriesTable(filterInquiries(state.inquiries, q));
     });
   }
 
@@ -477,6 +548,10 @@ function renderPortfolioTable(items) {
       const item = state.portfolio.find((p) => String(p.id) === String(id));
       if (!item) return;
 
+      state.uploadedFiles.portfolio = null;
+      const fileInput = document.getElementById('portfolio-file-input');
+      if (fileInput) fileInput.value = '';
+
       document.getElementById('portfolio-edit-id').value = item.id;
       document.getElementById('portfolio-title').value = item.title || '';
       document.getElementById('portfolio-category').value = item.category || '2D CNC Router Works';
@@ -489,7 +564,7 @@ function renderPortfolioTable(items) {
       const previewName = document.getElementById('portfolio-preview-name');
       if (previewWrap && previewImg && previewName) {
         previewWrap.style.display = 'flex';
-        previewImg.src = item.image_url;
+        previewImg.src = item.image_url || '';
         previewName.textContent = 'Existing image on file (drag to replace)';
       }
 
@@ -504,10 +579,21 @@ function renderPortfolioTable(items) {
   tbody.querySelectorAll('.delete-portfolio-btn').forEach((btn) => {
     btn.addEventListener('click', async () => {
       const id = btn.getAttribute('data-id');
+      const item = state.portfolio.find((p) => String(p.id) === String(id));
       if (confirm('Delete this portfolio showcase item from database?')) {
         try {
-          await supabase.from('portfolio_galleries').delete().eq('id', id);
-          showToast('Portfolio item removed.');
+          const { error } = await supabase.from('portfolio_galleries').delete().eq('id', id);
+          if (error) throw error;
+
+          if (item?.image_url) {
+            await removeStorageObjectByUrl(item.image_url, BUCKETS.GALLERY_IMAGES);
+          }
+
+          if (document.getElementById('portfolio-edit-id')?.value === String(id)) {
+            document.getElementById('cancel-portfolio-edit-btn')?.click();
+          }
+
+          showToast('Portfolio item and storage asset removed.');
           loadPortfolio();
         } catch (err) {
           showToast('Error deleting item: ' + err.message, true);
@@ -533,6 +619,8 @@ function initPortfolioForm() {
   cancelBtn.addEventListener('click', () => {
     form.reset();
     document.getElementById('portfolio-edit-id').value = '';
+    const fileInput = document.getElementById('portfolio-file-input');
+    if (fileInput) fileInput.value = '';
     document.getElementById('portfolio-form-heading').textContent = 'Add Portfolio Showcase Item';
     document.getElementById('portfolio-submit-btn').textContent = 'Save to Portfolio';
     cancelBtn.style.display = 'none';
@@ -541,7 +629,7 @@ function initPortfolioForm() {
 
   form.addEventListener('submit', async (e) => {
     e.preventDefault();
-    const editId = document.getElementById('portfolio-edit-id').value;
+    const editId = document.getElementById('portfolio-edit-id').value.trim();
     const title = document.getElementById('portfolio-title').value.trim();
     const category = document.getElementById('portfolio-category').value;
     const sub_gallery = document.getElementById('portfolio-subgallery').value;
@@ -553,15 +641,19 @@ function initPortfolioForm() {
     submitBtn.textContent = 'Uploading to gallery-images bucket...';
 
     try {
+      const existing = editId ? state.portfolio.find((p) => String(p.id) === String(editId)) : null;
+      const previousImageUrl = existing?.image_url || null;
       let imageUrl = null;
       const file = state.uploadedFiles.portfolio;
 
       if (file) {
         const uploadRes = await uploadFileToBucket(BUCKETS.GALLERY_IMAGES, file);
+        if (!uploadRes?.success || !uploadRes.publicUrl) {
+          throw new Error(uploadRes?.error || 'Failed to upload image to gallery-images bucket.');
+        }
         imageUrl = uploadRes.publicUrl;
       } else if (editId) {
-        const existing = state.portfolio.find((p) => String(p.id) === String(editId));
-        imageUrl = existing?.image_url;
+        imageUrl = previousImageUrl;
       }
 
       if (!imageUrl) {
@@ -583,6 +675,10 @@ function initPortfolioForm() {
           .update(payload)
           .eq('id', editId);
         if (error) throw error;
+
+        if (previousImageUrl && previousImageUrl !== imageUrl) {
+          await removeStorageObjectByUrl(previousImageUrl, BUCKETS.GALLERY_IMAGES);
+        }
         showToast('Portfolio item updated successfully.');
       } else {
         const { error } = await supabase
@@ -598,7 +694,9 @@ function initPortfolioForm() {
       showToast('Error saving portfolio item: ' + err.message, true);
     } finally {
       submitBtn.disabled = false;
-      submitBtn.textContent = editId ? 'Update Portfolio Item' : 'Save to Portfolio';
+      submitBtn.textContent = document.getElementById('portfolio-edit-id').value
+        ? 'Update Portfolio Item'
+        : 'Save to Portfolio';
     }
   });
 }
@@ -680,6 +778,14 @@ function renderCatalogTable(items) {
       const item = state.catalog.find((c) => (c.slug || c.id) === slug);
       if (!item) return;
 
+      const form = document.getElementById('catalog-form');
+      if (form) delete form.dataset.uploadedCapabilityUrl;
+      state.uploadedFiles.catalog = null;
+      const fileInput = document.getElementById('catalog-file-input');
+      if (fileInput) fileInput.value = '';
+      const previewInput = document.getElementById('capabilityPreviewInput');
+      if (previewInput) previewInput.value = '';
+
       document.getElementById('catalog-edit-id').value = item.slug || item.id;
       document.getElementById('catalog-slug').value = item.slug || item.id;
       document.getElementById('catalog-category').value = item.category || '2D CNC Router Works';
@@ -695,11 +801,13 @@ function renderCatalogTable(items) {
       const previewWrap = document.getElementById('catalog-preview-wrap');
       const previewImg = document.getElementById('catalog-preview-img');
       const previewName = document.getElementById('catalog-preview-name');
+      const previewStatus = document.getElementById('catalog-preview-status');
       if (previewWrap && previewImg && previewName) {
         previewWrap.style.display = 'flex';
-        previewImg.src = item.image_url || item.image_placeholder;
+        previewImg.src = item.image_url || item.image_placeholder || '';
         previewName.textContent = 'Existing capability image on file';
       }
+      if (previewStatus) previewStatus.textContent = '';
 
       document.getElementById('catalog-form-heading').textContent = 'Edit Capability: ' + item.title;
       document.getElementById('catalog-submit-btn').textContent = 'Update Capability Specs';
@@ -712,10 +820,21 @@ function renderCatalogTable(items) {
   tbody.querySelectorAll('.delete-catalog-btn').forEach((btn) => {
     btn.addEventListener('click', async () => {
       const slug = btn.getAttribute('data-slug');
+      const item = state.catalog.find((c) => (c.slug || c.id) === slug);
       if (confirm(`Delete catalog capability "${slug}" from database?`)) {
         try {
-          await supabase.from('catalog_capabilities').delete().eq('slug', slug);
-          showToast('Catalog capability removed.');
+          const { error } = await supabase.from('catalog_capabilities').delete().eq('slug', slug);
+          if (error) throw error;
+
+          if (item?.image_url) {
+            await removeStorageObjectByUrl(item.image_url, BUCKETS.CATALOG_IMAGES);
+          }
+
+          if (document.getElementById('catalog-edit-id')?.value === slug) {
+            document.getElementById('cancel-catalog-edit-btn')?.click();
+          }
+
+          showToast('Catalog capability and storage asset removed.');
           loadCatalog();
         } catch (err) {
           showToast('Error deleting item: ' + err.message, true);
@@ -739,9 +858,100 @@ function initCatalogForm() {
     'catalog'
   );
 
+  const capabilityPreviewInput = document.getElementById('capabilityPreviewInput');
+  if (capabilityPreviewInput) {
+    capabilityPreviewInput.addEventListener('change', async (e) => {
+      const file = e.target.files && e.target.files[0];
+      if (!file) return;
+
+      const previewWrap = document.getElementById('catalog-preview-wrap');
+      const previewImg = document.getElementById('catalog-preview-img');
+      const previewName = document.getElementById('catalog-preview-name');
+      const previewStatus = document.getElementById('catalog-preview-status');
+
+      if (previewWrap && previewImg && previewName) {
+        previewWrap.style.display = 'flex';
+        previewName.textContent = `${file.name} (${(file.size / 1024).toFixed(1)} KB)`;
+        previewImg.src = URL.createObjectURL(file);
+      }
+      if (previewStatus) {
+        previewStatus.textContent = 'Uploading to catalog-images bucket...';
+      }
+
+      try {
+        const cleanName = file.name.replace(/[^a-zA-Z0-9.-]/g, '_').toLowerCase();
+        const randomSuffix = Math.random().toString(36).slice(2, 7);
+        const filePath = `${Date.now()}-${randomSuffix}-${cleanName}`;
+
+        const { error: uploadError } = await supabase.storage
+          .from('catalog-images')
+          .upload(filePath, file, {
+            cacheControl: '3600',
+            upsert: false
+          });
+
+        if (uploadError) throw uploadError;
+
+        const { data: urlData } = supabase.storage
+          .from('catalog-images')
+          .getPublicUrl(filePath);
+
+        const publicUrl = urlData?.publicUrl || '';
+        if (!publicUrl) {
+          throw new Error('Failed to retrieve public URL from catalog-images.');
+        }
+
+        state.uploadedFiles.catalog = null;
+        form.dataset.uploadedCapabilityUrl = publicUrl;
+        if (previewImg) previewImg.src = publicUrl;
+        if (previewStatus) previewStatus.textContent = 'Uploaded to catalog-images';
+
+        const targetSlug =
+          document.getElementById('catalog-edit-id')?.value.trim() ||
+          document.getElementById('catalog-slug')?.value.trim();
+
+        if (targetSlug) {
+          const existing = state.catalog.find((c) => (c.slug || c.id) === targetSlug);
+          const previousImageUrl = existing?.image_url || null;
+
+          const { error: updateError } = await supabase
+            .from('catalog_capabilities')
+            .update({ image_url: publicUrl })
+            .eq('slug', targetSlug);
+
+          if (!updateError) {
+            if (previousImageUrl && previousImageUrl !== publicUrl) {
+              await removeStorageObjectByUrl(previousImageUrl, BUCKETS.CATALOG_IMAGES);
+            }
+            if (existing) existing.image_url = publicUrl;
+            showToast('Capability preview image replaced & saved to catalog_capabilities.');
+            loadCatalog();
+            return;
+          }
+        }
+
+        showToast('Preview image uploaded to catalog-images. Click "Save Catalog Capability" to save record.');
+      } catch (err) {
+        console.error('Error uploading capability preview image:', err);
+        if (previewStatus) {
+          previewStatus.textContent = 'Upload failed: ' + err.message;
+        }
+        showToast('Error uploading capability preview: ' + err.message, true);
+      } finally {
+        capabilityPreviewInput.value = '';
+      }
+    });
+  }
+
   cancelBtn.addEventListener('click', () => {
     form.reset();
+    delete form.dataset.uploadedCapabilityUrl;
     document.getElementById('catalog-edit-id').value = '';
+    const fileInput = document.getElementById('catalog-file-input');
+    if (fileInput) fileInput.value = '';
+    if (capabilityPreviewInput) capabilityPreviewInput.value = '';
+    const previewStatus = document.getElementById('catalog-preview-status');
+    if (previewStatus) previewStatus.textContent = '';
     document.getElementById('catalog-form-heading').textContent = 'Manage Fabrication Capability';
     document.getElementById('catalog-submit-btn').textContent = 'Save Catalog Capability';
     cancelBtn.style.display = 'none';
@@ -789,7 +999,7 @@ function initCatalogForm() {
 
   form.addEventListener('submit', async (e) => {
     e.preventDefault();
-    const editId = document.getElementById('catalog-edit-id').value;
+    const editId = document.getElementById('catalog-edit-id').value.trim();
     const slug = document.getElementById('catalog-slug').value.trim();
     const category = document.getElementById('catalog-category').value;
     const title = document.getElementById('catalog-title').value.trim();
@@ -806,14 +1016,18 @@ function initCatalogForm() {
     submitBtn.textContent = 'Saving to catalog-images bucket...';
 
     try {
-      let imageUrl = null;
+      const existing = editId ? state.catalog.find((c) => (c.slug || c.id) === editId) : null;
+      const previousImageUrl = existing?.image_url || null;
+      let imageUrl = form.dataset.uploadedCapabilityUrl || null;
       const file = state.uploadedFiles.catalog;
 
       if (file) {
         const uploadRes = await uploadFileToBucket(BUCKETS.CATALOG_IMAGES, file);
+        if (!uploadRes?.success || !uploadRes.publicUrl) {
+          throw new Error(uploadRes?.error || 'Failed to upload image to catalog-images bucket.');
+        }
         imageUrl = uploadRes.publicUrl;
-      } else if (editId) {
-        const existing = state.catalog.find((c) => (c.slug || c.id) === editId);
+      } else if (!imageUrl && editId) {
         imageUrl = existing?.image_url || existing?.image_placeholder;
       }
 
@@ -839,6 +1053,21 @@ function initCatalogForm() {
         .upsert([payload], { onConflict: 'slug' });
 
       if (error) throw error;
+
+      if (editId && editId !== slug) {
+        const { error: removeOldRowErr } = await supabase
+          .from('catalog_capabilities')
+          .delete()
+          .eq('slug', editId);
+        if (removeOldRowErr) {
+          console.warn('Could not remove previous catalog slug row:', removeOldRowErr.message);
+        }
+      }
+
+      if (previousImageUrl && previousImageUrl !== imageUrl) {
+        await removeStorageObjectByUrl(previousImageUrl, BUCKETS.CATALOG_IMAGES);
+      }
+
       showToast('Catalog capability saved successfully.');
       cancelBtn.click();
       loadCatalog();
@@ -846,7 +1075,9 @@ function initCatalogForm() {
       showToast('Error saving capability: ' + err.message, true);
     } finally {
       submitBtn.disabled = false;
-      submitBtn.textContent = 'Save Catalog Capability';
+      submitBtn.textContent = document.getElementById('catalog-edit-id').value
+        ? 'Update Capability Specs'
+        : 'Save Catalog Capability';
     }
   });
 }
@@ -889,10 +1120,15 @@ function renderBlogsTable(items) {
     return;
   }
 
-  tbody.innerHTML = items.map((item) => `
+  tbody.innerHTML = items.map((item) => {
+    const thumbUrl =
+      item.cover_image_url ||
+      item.cover_image ||
+      'https://images.unsplash.com/photo-1581092160607-ee22621dd758?auto=format&fit=crop&w=400&q=80';
+    return `
     <tr>
       <td>
-        <img src="${item.cover_image || 'https://images.unsplash.com/photo-1581092160607-ee22621dd758?auto=format&fit=crop&w=400&q=80'}" alt="${item.title}" style="width: 60px; height: 40px; object-fit: cover; border-radius: 4px; border: 1px solid var(--admin-border);" />
+        <img src="${thumbUrl}" alt="${item.title}" style="width: 60px; height: 40px; object-fit: cover; border-radius: 4px; border: 1px solid var(--admin-border);" />
       </td>
       <td>
         <strong style="color: var(--admin-primary);">${item.title}</strong>
@@ -909,7 +1145,8 @@ function renderBlogsTable(items) {
         </div>
       </td>
     </tr>
-  `).join('');
+  `;
+  }).join('');
 
   // Attach Edit Handlers
   tbody.querySelectorAll('.edit-blog-btn').forEach((btn) => {
@@ -917,6 +1154,14 @@ function renderBlogsTable(items) {
       const id = btn.getAttribute('data-id');
       const item = state.blogs.find((b) => String(b.id) === String(id));
       if (!item) return;
+
+      state.uploadedFiles.blog = null;
+      const fileInput = document.getElementById('blog-file-input');
+      if (fileInput) fileInput.value = '';
+      const coverInput = document.getElementById('blogCoverInput');
+      if (coverInput) coverInput.value = '';
+      const coverUrlInput = document.getElementById('blog-cover-url');
+      if (coverUrlInput) coverUrlInput.value = '';
 
       document.getElementById('blog-edit-id').value = item.id;
       document.getElementById('blog-title').value = item.title || '';
@@ -926,14 +1171,17 @@ function renderBlogsTable(items) {
       document.getElementById('blog-summary').value = item.summary || '';
       document.getElementById('blog-content').value = item.content || '';
 
+      const existingCover = item.cover_image_url || item.cover_image || '';
       const previewWrap = document.getElementById('blog-preview-wrap');
       const previewImg = document.getElementById('blog-preview-img');
       const previewName = document.getElementById('blog-preview-name');
+      const previewStatus = document.getElementById('blog-preview-status');
       if (previewWrap && previewImg && previewName) {
-        previewWrap.style.display = 'flex';
-        previewImg.src = item.cover_image;
-        previewName.textContent = 'Existing cover photo on file';
+        previewWrap.style.display = existingCover ? 'flex' : 'none';
+        previewImg.src = existingCover;
+        previewName.textContent = existingCover ? 'Existing cover photo on file' : '';
       }
+      if (previewStatus) previewStatus.textContent = '';
 
       document.getElementById('blog-form-heading').textContent = 'Edit Journal Article: ' + item.title;
       document.getElementById('blog-submit-btn').textContent = 'Update Article';
@@ -946,10 +1194,22 @@ function renderBlogsTable(items) {
   tbody.querySelectorAll('.delete-blog-btn').forEach((btn) => {
     btn.addEventListener('click', async () => {
       const id = btn.getAttribute('data-id');
+      const item = state.blogs.find((b) => String(b.id) === String(id));
       if (confirm('Delete this article from the studio journal?')) {
         try {
-          await supabase.from('blogs').delete().eq('id', id);
-          showToast('Article deleted.');
+          const { error } = await supabase.from('blogs').delete().eq('id', id);
+          if (error) throw error;
+
+          const storedCover = item?.cover_image_url || item?.cover_image;
+          if (storedCover) {
+            await removeStorageObjectByUrl(storedCover, BUCKETS.BLOG_IMAGES);
+          }
+
+          if (document.getElementById('blog-edit-id')?.value === String(id)) {
+            document.getElementById('cancel-blog-edit-btn')?.click();
+          }
+
+          showToast('Article and cover image deleted.');
           loadBlogs();
         } catch (err) {
           showToast('Error deleting article: ' + err.message, true);
@@ -972,9 +1232,83 @@ function initBlogForm() {
     'blog'
   );
 
+  const blogCoverInput = document.getElementById('blogCoverInput');
+  if (blogCoverInput) {
+    blogCoverInput.addEventListener('change', async (e) => {
+      const file = e.target.files && e.target.files[0];
+      if (!file) return;
+
+      const previewWrap = document.getElementById('blog-preview-wrap');
+      const previewImg = document.getElementById('blog-preview-img');
+      const previewName = document.getElementById('blog-preview-name');
+      const previewStatus = document.getElementById('blog-preview-status');
+      const coverUrlInput = document.getElementById('blog-cover-url');
+
+      if (previewWrap && previewImg && previewName) {
+        previewWrap.style.display = 'flex';
+        previewName.textContent = `${file.name} (${(file.size / 1024).toFixed(1)} KB)`;
+        previewImg.src = URL.createObjectURL(file);
+      }
+      if (previewStatus) {
+        previewStatus.textContent = 'Uploading to blog-images bucket...';
+      }
+
+      try {
+        const cleanName = file.name.replace(/[^a-zA-Z0-9.-]/g, '_').toLowerCase();
+        const randomSuffix = Math.random().toString(36).slice(2, 7);
+        const filePath = `${Date.now()}-${randomSuffix}-${cleanName}`;
+
+        const { error: uploadError } = await supabase.storage
+          .from('blog-images')
+          .upload(filePath, file, {
+            cacheControl: '3600',
+            upsert: false
+          });
+
+        if (uploadError) throw uploadError;
+
+        const { data: urlData } = supabase.storage
+          .from('blog-images')
+          .getPublicUrl(filePath);
+
+        const publicUrl = urlData?.publicUrl || '';
+        if (!publicUrl) {
+          throw new Error('Failed to retrieve public URL from blog-images.');
+        }
+
+        state.uploadedFiles.blog = null;
+        if (coverUrlInput) {
+          coverUrlInput.value = publicUrl;
+        }
+        if (previewImg) {
+          previewImg.src = publicUrl;
+        }
+        if (previewStatus) {
+          previewStatus.textContent = 'Uploaded to blog-images';
+        }
+        showToast('Blog cover uploaded to blog-images.');
+      } catch (err) {
+        console.error('Error uploading blog cover image:', err);
+        if (previewStatus) {
+          previewStatus.textContent = 'Upload failed: ' + err.message;
+        }
+        showToast('Error uploading blog cover: ' + err.message, true);
+      } finally {
+        blogCoverInput.value = '';
+      }
+    });
+  }
+
   cancelBtn.addEventListener('click', () => {
     form.reset();
     document.getElementById('blog-edit-id').value = '';
+    const coverUrlInput = document.getElementById('blog-cover-url');
+    if (coverUrlInput) coverUrlInput.value = '';
+    const fileInput = document.getElementById('blog-file-input');
+    if (fileInput) fileInput.value = '';
+    if (blogCoverInput) blogCoverInput.value = '';
+    const previewStatus = document.getElementById('blog-preview-status');
+    if (previewStatus) previewStatus.textContent = '';
     document.getElementById('blog-form-heading').textContent = 'Publish Studio Journal Article';
     document.getElementById('blog-submit-btn').textContent = 'Publish Article';
     cancelBtn.style.display = 'none';
@@ -983,7 +1317,7 @@ function initBlogForm() {
 
   form.addEventListener('submit', async (e) => {
     e.preventDefault();
-    const editId = document.getElementById('blog-edit-id').value;
+    const editId = document.getElementById('blog-edit-id').value.trim();
     const title = document.getElementById('blog-title').value.trim();
     const category_badge = document.getElementById('blog-category').value;
     const reading_time = document.getElementById('blog-reading-time').value.trim();
@@ -996,15 +1330,19 @@ function initBlogForm() {
     submitBtn.textContent = 'Uploading to blog-images bucket...';
 
     try {
-      let coverUrl = null;
+      const existing = editId ? state.blogs.find((b) => String(b.id) === String(editId)) : null;
+      const previousCoverUrl = existing?.cover_image_url || existing?.cover_image || null;
+      let coverUrl = document.getElementById('blog-cover-url')?.value.trim() || null;
       const file = state.uploadedFiles.blog;
 
       if (file) {
         const uploadRes = await uploadFileToBucket(BUCKETS.BLOG_IMAGES, file);
+        if (!uploadRes?.success || !uploadRes.publicUrl) {
+          throw new Error(uploadRes?.error || 'Failed to upload cover image to blog-images bucket.');
+        }
         coverUrl = uploadRes.publicUrl;
-      } else if (editId) {
-        const existing = state.blogs.find((b) => String(b.id) === String(editId));
-        coverUrl = existing?.cover_image;
+      } else if (!coverUrl && editId) {
+        coverUrl = previousCoverUrl;
       }
 
       if (!coverUrl) {
@@ -1018,13 +1356,17 @@ function initBlogForm() {
         author,
         summary,
         content,
-        cover_image: coverUrl,
-        published_date: new Date().toISOString()
+        cover_image_url: coverUrl,
+        published_date: existing?.published_date || new Date().toISOString()
       };
 
       if (editId) {
         const { error } = await supabase.from('blogs').update(payload).eq('id', editId);
         if (error) throw error;
+
+        if (previousCoverUrl && previousCoverUrl !== coverUrl) {
+          await removeStorageObjectByUrl(previousCoverUrl, BUCKETS.BLOG_IMAGES);
+        }
         showToast('Article updated successfully.');
       } else {
         const { error } = await supabase.from('blogs').insert([payload]);
@@ -1038,7 +1380,9 @@ function initBlogForm() {
       showToast('Error publishing article: ' + err.message, true);
     } finally {
       submitBtn.disabled = false;
-      submitBtn.textContent = 'Publish Article';
+      submitBtn.textContent = document.getElementById('blog-edit-id').value
+        ? 'Update Article'
+        : 'Publish Article';
     }
   });
 }
@@ -1062,6 +1406,7 @@ async function loadAssets() {
     countBadge.textContent = state.assets.length;
     countLabel.textContent = state.assets.length;
     renderAssetsTable(state.assets);
+    syncStaticSlotPreviews(state.assets);
   } catch (err) {
     console.warn('Error loading page assets:', err);
     tbody.innerHTML = `<tr><td colspan="6" style="text-align: center; color: var(--admin-muted);">Site assets ready.</td></tr>`;
@@ -1106,6 +1451,12 @@ function renderAssetsTable(items) {
       const item = state.assets.find((a) => String(a.id) === String(id));
       if (!item) return;
 
+      state.uploadedFiles.asset = null;
+      const fileInput = document.getElementById('asset-file-input');
+      if (fileInput) fileInput.value = '';
+      const aboutInput = document.getElementById('aboutAssetInput');
+      if (aboutInput) aboutInput.value = '';
+
       document.getElementById('asset-edit-id').value = item.id;
       document.getElementById('asset-page').value = item.page_name || 'home';
       document.getElementById('asset-section').value = item.section_name || 'home-marquee';
@@ -1114,11 +1465,13 @@ function renderAssetsTable(items) {
       const previewWrap = document.getElementById('asset-preview-wrap');
       const previewImg = document.getElementById('asset-preview-img');
       const previewName = document.getElementById('asset-preview-name');
+      const previewStatus = document.getElementById('asset-preview-status');
       if (previewWrap && previewImg && previewName) {
         previewWrap.style.display = 'flex';
-        previewImg.src = item.image_url;
+        previewImg.src = item.image_url || '';
         previewName.textContent = 'Existing asset image on file';
       }
+      if (previewStatus) previewStatus.textContent = '';
 
       document.getElementById('asset-form-heading').textContent = 'Edit Page Asset: ' + item.title;
       document.getElementById('asset-submit-btn').textContent = 'Update Page Asset';
@@ -1131,10 +1484,21 @@ function renderAssetsTable(items) {
   tbody.querySelectorAll('.delete-asset-btn').forEach((btn) => {
     btn.addEventListener('click', async () => {
       const id = btn.getAttribute('data-id');
+      const item = state.assets.find((a) => String(a.id) === String(id));
       if (confirm('Delete this page asset from database?')) {
         try {
-          await supabase.from('page_assets').delete().eq('id', id);
-          showToast('Page asset deleted.');
+          const { error } = await supabase.from('page_assets').delete().eq('id', id);
+          if (error) throw error;
+
+          if (item?.image_url) {
+            await removeStorageObjectByUrl(item.image_url, BUCKETS.SITE_ASSETS);
+          }
+
+          if (document.getElementById('asset-edit-id')?.value === String(id)) {
+            document.getElementById('cancel-asset-edit-btn')?.click();
+          }
+
+          showToast('Page asset and storage image deleted.');
           loadAssets();
         } catch (err) {
           showToast('Error deleting asset: ' + err.message, true);
@@ -1144,9 +1508,149 @@ function renderAssetsTable(items) {
   });
 }
 
+function syncStaticSlotPreviews(items) {
+  const slotCards = document.querySelectorAll('#static-asset-slots-grid .static-slot-card');
+  if (!slotCards.length) return;
+
+  slotCards.forEach((card) => {
+    const section = card.getAttribute('data-slot-section');
+    const page = card.getAttribute('data-slot-page');
+    const previewImg = document.getElementById(`slot-preview-${section}`);
+    const emptyLabel = document.getElementById(`slot-empty-${section}`);
+    if (!previewImg) return;
+
+    const match = (items || []).find(
+      (a) => a.section_name === section && (!page || a.page_name === page)
+    );
+
+    if (match && match.image_url) {
+      previewImg.src = match.image_url;
+      previewImg.style.display = 'block';
+      if (emptyLabel) emptyLabel.style.display = 'none';
+    } else {
+      previewImg.src = '';
+      previewImg.style.display = 'none';
+      if (emptyLabel) emptyLabel.style.display = 'inline';
+    }
+  });
+}
+
+function initStaticPreviewSlotHandlers() {
+  const slotInputs = document.querySelectorAll('#static-asset-slots-grid .slot-file-input');
+  slotInputs.forEach((input) => {
+    input.addEventListener('change', () => {
+      const file = input.files && input.files[0];
+      const card = input.closest('.static-slot-card');
+      const section = card?.getAttribute('data-slot-section');
+      if (!file || !section) return;
+
+      const previewImg = document.getElementById(`slot-preview-${section}`);
+      const emptyLabel = document.getElementById(`slot-empty-${section}`);
+      if (previewImg) {
+        previewImg.src = URL.createObjectURL(file);
+        previewImg.style.display = 'block';
+      }
+      if (emptyLabel) emptyLabel.style.display = 'none';
+    });
+  });
+
+  const slotButtons = document.querySelectorAll('#static-asset-slots-grid .slot-upload-btn');
+  slotButtons.forEach((btn) => {
+    btn.addEventListener('click', async () => {
+      const section = btn.getAttribute('data-slot-section');
+      const page = btn.getAttribute('data-slot-page') || 'home';
+      const title = btn.getAttribute('data-slot-title') || section;
+      const sortOrder = parseInt(btn.getAttribute('data-slot-order') || '0', 10) || 0;
+      const fileInput = document.getElementById(`slot-file-${section}`);
+      const file = fileInput?.files && fileInput.files[0];
+
+      if (!file) {
+        showToast('Please select an image file for this preview card first.', true);
+        return;
+      }
+
+      const originalText = btn.textContent;
+      btn.disabled = true;
+      btn.textContent = 'Uploading to site-assets...';
+
+      try {
+        const cleanName = file.name.replace(/[^a-zA-Z0-9.-]/g, '_').toLowerCase();
+        const randomSuffix = Math.random().toString(36).slice(2, 7);
+        const filePath = `${Date.now()}-${randomSuffix}-${cleanName}`;
+
+        const { error: uploadError } = await supabase.storage
+          .from('site-assets')
+          .upload(filePath, file, {
+            cacheControl: '3600',
+            upsert: false
+          });
+
+        if (uploadError) throw uploadError;
+
+        const { data: urlData } = supabase.storage
+          .from('site-assets')
+          .getPublicUrl(filePath);
+
+        const imageUrl = urlData?.publicUrl || '';
+        if (!imageUrl) {
+          throw new Error('Failed to retrieve public URL from site-assets.');
+        }
+
+        const { data: existingRows, error: lookupError } = await supabase
+          .from('page_assets')
+          .select('id, image_url')
+          .eq('page_name', page)
+          .eq('section_name', section)
+          .order('created_at', { ascending: false })
+          .limit(1);
+
+        if (lookupError) throw lookupError;
+
+        const previousImageUrl = existingRows?.[0]?.image_url || null;
+        const payload = {
+          page_name: page,
+          section_name: section,
+          title,
+          image_url: imageUrl,
+          sort_order: sortOrder
+        };
+
+        if (existingRows && existingRows.length > 0) {
+          const { error: updateError } = await supabase
+            .from('page_assets')
+            .update(payload)
+            .eq('id', existingRows[0].id);
+          if (updateError) throw updateError;
+
+          if (previousImageUrl && previousImageUrl !== imageUrl) {
+            await removeStorageObjectByUrl(previousImageUrl, BUCKETS.SITE_ASSETS);
+          }
+        } else {
+          const { error: insertError } = await supabase
+            .from('page_assets')
+            .insert([payload]);
+          if (insertError) throw insertError;
+        }
+
+        fileInput.value = '';
+        showToast(`Saved "${title}" image to site-assets & page_assets.`);
+        loadAssets();
+      } catch (err) {
+        console.error(`Error saving preview card (${section}):`, err);
+        showToast('Error saving preview card: ' + err.message, true);
+      } finally {
+        btn.disabled = false;
+        btn.textContent = originalText;
+      }
+    });
+  });
+}
+
 function initAssetForm() {
   const form = document.getElementById('asset-form');
   const cancelBtn = document.getElementById('cancel-asset-edit-btn');
+
+  initStaticPreviewSlotHandlers();
 
   setupDropZone(
     'asset-drop-zone',
@@ -1157,9 +1661,124 @@ function initAssetForm() {
     'asset'
   );
 
+  const aboutAssetInput = document.getElementById('aboutAssetInput');
+  if (aboutAssetInput) {
+    aboutAssetInput.addEventListener('change', async (e) => {
+      const file = e.target.files && e.target.files[0];
+      if (!file) return;
+
+      const previewWrap = document.getElementById('asset-preview-wrap');
+      const previewImg = document.getElementById('asset-preview-img');
+      const previewName = document.getElementById('asset-preview-name');
+      const previewStatus = document.getElementById('asset-preview-status');
+
+      if (previewWrap && previewImg && previewName) {
+        previewWrap.style.display = 'flex';
+        previewName.textContent = `${file.name} (${(file.size / 1024).toFixed(1)} KB)`;
+        previewImg.src = URL.createObjectURL(file);
+      }
+      if (previewStatus) {
+        previewStatus.textContent = 'Uploading to site-assets bucket...';
+      }
+
+      try {
+        const cleanName = file.name.replace(/[^a-zA-Z0-9.-]/g, '_').toLowerCase();
+        const randomSuffix = Math.random().toString(36).slice(2, 7);
+        const filePath = `${Date.now()}-${randomSuffix}-${cleanName}`;
+
+        const { error: uploadError } = await supabase.storage
+          .from('site-assets')
+          .upload(filePath, file, {
+            cacheControl: '3600',
+            upsert: false
+          });
+
+        if (uploadError) throw uploadError;
+
+        const { data: urlData } = supabase.storage
+          .from('site-assets')
+          .getPublicUrl(filePath);
+
+        const imageUrl = urlData?.publicUrl || '';
+        if (!imageUrl) {
+          throw new Error('Failed to retrieve public URL from site-assets.');
+        }
+
+        const selectedSection = document.getElementById('asset-section')?.value;
+        const sectionName =
+          selectedSection === 'about-hero' || selectedSection === 'foundation-story'
+            ? selectedSection
+            : 'foundation-story';
+        const titleInput = document.getElementById('asset-title')?.value.trim();
+        const assetTitle =
+          titleInput ||
+          (sectionName === 'about-hero'
+            ? 'About Studio Hero Visual'
+            : 'Tridimensional Creation Studio Foundation');
+
+        const { data: existingRows, error: lookupError } = await supabase
+          .from('page_assets')
+          .select('id, image_url')
+          .eq('page_name', 'about')
+          .eq('section_name', sectionName)
+          .order('created_at', { ascending: false })
+          .limit(1);
+
+        if (lookupError) throw lookupError;
+
+        const previousImageUrl = existingRows?.[0]?.image_url || null;
+        const payload = {
+          page_name: 'about',
+          section_name: sectionName,
+          title: assetTitle,
+          image_url: imageUrl
+        };
+
+        if (existingRows && existingRows.length > 0) {
+          const { error: updateError } = await supabase
+            .from('page_assets')
+            .update(payload)
+            .eq('id', existingRows[0].id);
+          if (updateError) throw updateError;
+
+          if (previousImageUrl && previousImageUrl !== imageUrl) {
+            await removeStorageObjectByUrl(previousImageUrl, BUCKETS.SITE_ASSETS);
+          }
+        } else {
+          const { error: insertError } = await supabase
+            .from('page_assets')
+            .insert([payload]);
+          if (insertError) throw insertError;
+        }
+
+        if (previewImg) {
+          previewImg.src = imageUrl;
+        }
+        if (previewStatus) {
+          previewStatus.textContent = 'Uploaded & saved to page_assets';
+        }
+        showToast('About page asset uploaded to site-assets and saved.');
+        loadAssets();
+      } catch (err) {
+        console.error('Error uploading about page asset:', err);
+        if (previewStatus) {
+          previewStatus.textContent = 'Upload failed: ' + err.message;
+        }
+        showToast('Error saving about page asset: ' + err.message, true);
+      } finally {
+        aboutAssetInput.value = '';
+      }
+    });
+  }
+
   cancelBtn.addEventListener('click', () => {
     form.reset();
     document.getElementById('asset-edit-id').value = '';
+    const fileInput = document.getElementById('asset-file-input');
+    if (fileInput) fileInput.value = '';
+    if (aboutAssetInput) aboutAssetInput.value = '';
+    const previewStatus = document.getElementById('asset-preview-status');
+    if (previewStatus) previewStatus.textContent = '';
     document.getElementById('asset-form-heading').textContent = 'Upload Page Visual Asset';
     document.getElementById('asset-submit-btn').textContent = 'Save Page Asset';
     cancelBtn.style.display = 'none';
@@ -1168,7 +1787,7 @@ function initAssetForm() {
 
   form.addEventListener('submit', async (e) => {
     e.preventDefault();
-    const editId = document.getElementById('asset-edit-id').value;
+    const editId = document.getElementById('asset-edit-id').value.trim();
     const page_name = document.getElementById('asset-page').value;
     const section_name = document.getElementById('asset-section').value;
     const title = document.getElementById('asset-title').value.trim();
@@ -1178,15 +1797,19 @@ function initAssetForm() {
     submitBtn.textContent = 'Uploading to site-assets bucket...';
 
     try {
+      const existing = editId ? state.assets.find((a) => String(a.id) === String(editId)) : null;
+      const previousImageUrl = existing?.image_url || null;
       let imageUrl = null;
       const file = state.uploadedFiles.asset;
 
       if (file) {
         const uploadRes = await uploadFileToBucket(BUCKETS.SITE_ASSETS, file);
+        if (!uploadRes?.success || !uploadRes.publicUrl) {
+          throw new Error(uploadRes?.error || 'Failed to upload asset to site-assets bucket.');
+        }
         imageUrl = uploadRes.publicUrl;
       } else if (editId) {
-        const existing = state.assets.find((a) => String(a.id) === String(editId));
-        imageUrl = existing?.image_url;
+        imageUrl = previousImageUrl;
       }
 
       if (!imageUrl) {
@@ -1203,6 +1826,10 @@ function initAssetForm() {
       if (editId) {
         const { error } = await supabase.from('page_assets').update(payload).eq('id', editId);
         if (error) throw error;
+
+        if (previousImageUrl && previousImageUrl !== imageUrl) {
+          await removeStorageObjectByUrl(previousImageUrl, BUCKETS.SITE_ASSETS);
+        }
         showToast('Page asset updated successfully.');
       } else {
         const { error } = await supabase.from('page_assets').insert([payload]);
@@ -1216,7 +1843,9 @@ function initAssetForm() {
       showToast('Error saving asset: ' + err.message, true);
     } finally {
       submitBtn.disabled = false;
-      submitBtn.textContent = 'Save Page Asset';
+      submitBtn.textContent = document.getElementById('asset-edit-id').value
+        ? 'Update Page Asset'
+        : 'Save Page Asset';
     }
   });
 }

@@ -79,9 +79,12 @@ CREATE TABLE IF NOT EXISTS public.blogs (
     author TEXT DEFAULT 'K. Sanjeev Singha',
     summary TEXT,
     content TEXT NOT NULL,
+    cover_image_url TEXT,
     cover_image TEXT,
     published_date TIMESTAMP WITH TIME ZONE DEFAULT timezone('utc'::text, now()) NOT NULL
 );
+
+ALTER TABLE public.blogs ADD COLUMN IF NOT EXISTS cover_image_url TEXT;
 
 -- 1.5 Page Assets (Home Marquee, Application Cards, About Story)
 CREATE TABLE IF NOT EXISTS public.page_assets (

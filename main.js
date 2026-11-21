@@ -44,6 +44,63 @@
   }
 
   /**
+   * Perform a fresh row insert into `customer_inquiries` (including reference
+   * file URLs if uploaded) without overwriting previous rows or blocking repeat emails.
+   */
+  async function insertCustomerInquiry(payload) {
+    const { id: _ignoredId, ...cleanPayload } = payload || {};
+    const freshRow = {
+      source: cleanPayload.source || (cleanPayload.product_title ? 'Product Quote' : 'Studio Appointment'),
+      full_name: String(cleanPayload.full_name || cleanPayload.phone || cleanPayload.email || 'Client').trim(),
+      email: String(cleanPayload.email || 'inquiry@tridimensional.in').trim(),
+      phone: cleanPayload.phone ? String(cleanPayload.phone).trim() : null,
+      service_type: cleanPayload.service_type ? String(cleanPayload.service_type).trim() : 'General Inquiry',
+      product_title: cleanPayload.product_title ? String(cleanPayload.product_title).trim() : null,
+      width_x: cleanPayload.width_x ? String(cleanPayload.width_x).trim() : null,
+      height_y: cleanPayload.height_y ? String(cleanPayload.height_y).trim() : null,
+      thickness_z: cleanPayload.thickness_z ? String(cleanPayload.thickness_z).trim() : null,
+      appointment_date: cleanPayload.appointment_date ? String(cleanPayload.appointment_date).trim() : null,
+      message: cleanPayload.message ? String(cleanPayload.message).trim() : '',
+      status: 'New',
+      reference_file_url: cleanPayload.reference_file_url || null,
+      reference_file_name: cleanPayload.reference_file_name || null,
+      created_at: new Date().toISOString()
+    };
+
+    try {
+      const supabase = await getSupabase();
+      if (supabase) {
+        const { error } = await supabase
+          .from('customer_inquiries')
+          .insert([freshRow]);
+
+        if (!error) {
+          return { ok: true, via: 'supabase', row: freshRow };
+        }
+        console.warn('Supabase customer_inquiries insert failed, falling back to /api/inquiries:', error.message);
+      }
+    } catch (dbErr) {
+      console.warn('Supabase customer_inquiries insert exception, falling back to /api/inquiries:', dbErr);
+    }
+
+    try {
+      const res = await fetch('/api/inquiries', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(freshRow)
+      });
+      if (res.ok) {
+        return { ok: true, via: 'api', row: freshRow };
+      }
+      console.warn('Fallback /api/inquiries returned status:', res.status);
+    } catch (apiErr) {
+      console.warn('Fallback /api/inquiries exception:', apiErr);
+    }
+
+    return { ok: false, row: freshRow };
+  }
+
+  /**
    * 01. SMOOTH SCROLLING FOR ANCHOR LINKS
    */
   function initSmoothScrolling() {
@@ -113,11 +170,20 @@
   }
 
   /**
-   * 03. STICKY HEADER SCROLL DETECTION
+   * 03. STICKY HEADER SCROLL DETECTION & FOOTER VANISH TRANSITION
    */
   function initStickyHeader() {
     const header = document.querySelector('.site-header');
     if (!header) return;
+
+    const footer = document.querySelector('.site-footer') || document.querySelector('footer');
+    let footerIntersecting = false;
+
+    const syncFooterHeaderState = () => {
+      const shouldHide = footerIntersecting && window.scrollY > 40;
+      header.classList.toggle('is-hidden-at-footer', shouldHide);
+      header.setAttribute('aria-hidden', String(shouldHide));
+    };
 
     const handleScroll = () => {
       if (window.scrollY > 24) {
@@ -125,10 +191,36 @@
       } else {
         header.classList.remove('is-scrolled');
       }
+
+      if (footer && !('IntersectionObserver' in window)) {
+        const rect = footer.getBoundingClientRect();
+        footerIntersecting = rect.top < window.innerHeight * 0.88;
+      }
+
+      if (footer) {
+        syncFooterHeaderState();
+      }
     };
 
     window.addEventListener('scroll', handleScroll, { passive: true });
     handleScroll();
+
+    if (footer && 'IntersectionObserver' in window) {
+      const footerObserver = new IntersectionObserver(
+        (entries) => {
+          entries.forEach((entry) => {
+            footerIntersecting = entry.isIntersecting;
+            syncFooterHeaderState();
+          });
+        },
+        {
+          root: null,
+          rootMargin: '0px 0px -12% 0px',
+          threshold: 0.05
+        }
+      );
+      footerObserver.observe(footer);
+    }
   }
 
   /**
@@ -152,96 +244,148 @@
    */
   async function loadCatalog() {
     const catalogContainer = document.getElementById('catalog-grid-container');
-    if (!catalogContainer) return;
+    const grid2d = document.getElementById('cnc-2d-catalog-grid');
+    const grid3d = document.getElementById('cnc-3d-catalog-grid');
+    const gridPrinting = document.getElementById('printing-3d-catalog-grid');
+    const hasSplitGrids = Boolean(grid2d || grid3d || gridPrinting);
+
+    if (!catalogContainer && !hasSplitGrids) return;
 
     try {
       let products = [];
-      const supabase = await getSupabase();
+      let fallbackProducts = [];
+      let supabaseProducts = [];
 
-      if (supabase) {
-        const { data, error } = await supabase
+      const [fallbackRes, supabaseClient] = await Promise.all([
+        fetch('/products.json').then((r) => (r.ok ? r.json() : [])).catch(() => []),
+        getSupabase()
+      ]);
+
+      fallbackProducts = Array.isArray(fallbackRes) ? fallbackRes : [];
+
+      if (supabaseClient) {
+        const { data, error } = await supabaseClient
           .from('catalog_capabilities')
           .select('*')
           .order('slug', { ascending: true });
 
         if (!error && data && data.length > 0) {
-          products = data.map((item) => ({
+          supabaseProducts = data.map((item) => ({
             id: item.slug || item.id,
             category: item.category,
             title: item.title,
+            image_url: item.image_url,
             image_placeholder: item.image_url || '/Images/cnc-leaf-petals-door-grill.svg'
           }));
         }
       }
 
-      // Fallback to /products.json if remote database is empty or offline
-      if (products.length === 0) {
-        const response = await fetch('/products.json');
-        if (response.ok) {
-          products = await response.json();
-        }
+      if (supabaseProducts.length > 0 && fallbackProducts.length > 0) {
+        const supabaseById = new Map(supabaseProducts.map((item) => [item.id, item]));
+        const merged = fallbackProducts.map((item) => {
+          const remote = supabaseById.get(item.id);
+          if (!remote) return item;
+          supabaseById.delete(item.id);
+          return {
+            ...item,
+            ...remote,
+            image_placeholder: remote.image_url || item.image_placeholder
+          };
+        });
+        supabaseById.forEach((extraItem) => merged.push(extraItem));
+        products = merged;
+      } else if (supabaseProducts.length > 0) {
+        products = supabaseProducts;
+      } else {
+        products = fallbackProducts;
       }
 
-      let currentFilter = 'all';
+      const buildProductCard = (product) => {
+        const cardAnchor = document.createElement('a');
+        cardAnchor.href = `product.html?id=${encodeURIComponent(product.id)}`;
+        cardAnchor.className = 'product-card';
+        cardAnchor.setAttribute('aria-label', product.title);
 
-      const renderCards = (filterCategory) => {
-        catalogContainer.innerHTML = '';
+        const imgSrc = product.image_url || product.image_placeholder || '/Images/cnc-leaf-petals-door-grill.svg';
 
-        const filtered = filterCategory === 'all' 
-          ? products 
-          : products.filter((p) => p.category === filterCategory);
+        cardAnchor.innerHTML = `
+          <div class="product-card-image-wrap">
+            <img 
+              src="${imgSrc}" 
+              alt="${product.title}" 
+              class="product-card-image"
+              loading="lazy"
+              onerror="this.onerror=null; if(this.src.includes('cnc-leaf')) this.src='/Images/cnc-leaf-petals-door-grill.svg';"
+            />
+          </div>
+          <span class="product-card-title">${product.title}</span>
+        `;
 
-        const countLabel = document.getElementById('catalog-count-label');
-        if (countLabel) {
-          countLabel.textContent = `Showing ${filtered.length} of ${products.length} Fabrication Capabilities`;
-        }
-
-        if (filtered.length === 0) {
-          catalogContainer.innerHTML = `
-            <div style="grid-column: 1 / -1; padding: 3rem; text-align: center; border: 1px solid var(--color-stone-border);">
-              <p>No capabilities found under the selected category.</p>
-            </div>
-          `;
-          return;
-        }
-
-        filtered.forEach((product) => {
-          const cardAnchor = document.createElement('a');
-          cardAnchor.href = `product.html?id=${encodeURIComponent(product.id)}`;
-          cardAnchor.className = 'product-card';
-          cardAnchor.setAttribute('aria-label', product.title);
-
-          cardAnchor.innerHTML = `
-            <div class="product-card-image-wrap">
-              <img 
-                src="${product.image_placeholder || '/Images/cnc-leaf-petals-door-grill.svg'}" 
-                alt="${product.title}" 
-                class="product-card-image"
-                loading="lazy"
-                onerror="this.onerror=null; if(this.src.includes('cnc-leaf')) this.src='/Images/cnc-leaf-petals-door-grill.svg';"
-              />
-            </div>
-            <span class="product-card-title">${product.title}</span>
-          `;
-
-          catalogContainer.appendChild(cardAnchor);
-        });
+        return cardAnchor;
       };
 
-      // Initial render
-      renderCards('all');
+      if (hasSplitGrids) {
+        const renderCategoryGrid = (container, items) => {
+          if (!container) return;
+          container.innerHTML = '';
+          items.forEach((product) => container.appendChild(buildProductCard(product)));
+        };
 
-      // Bind category filter tabs
-      const filterButtons = document.querySelectorAll('.catalog-filter');
-      filterButtons.forEach((btn) => {
-        btn.addEventListener('click', function () {
-          filterButtons.forEach((b) => b.classList.remove('active'));
-          this.classList.add('active');
+        const items2D = products.filter((item) => item.category === '2D CNC Router Works');
+        const items3D = products.filter((item) => item.category === '3D CNC Router Works (Depth, Relief & Contours)');
+        const itemsPrinting = products.filter((item) => item.category === '3D Printing (Additive Manufacturing)');
 
-          currentFilter = this.getAttribute('data-filter') || 'all';
-          renderCards(currentFilter);
+        requestAnimationFrame(() => {
+          renderCategoryGrid(grid2d, items2D);
+          renderCategoryGrid(grid3d, items3D);
+          renderCategoryGrid(gridPrinting, itemsPrinting);
         });
-      });
+      }
+
+      if (catalogContainer) {
+        let currentFilter = 'all';
+
+        const renderCards = (filterCategory) => {
+          catalogContainer.innerHTML = '';
+
+          const filtered = filterCategory === 'all'
+            ? products
+            : products.filter((p) => p.category === filterCategory);
+
+          const countLabel = document.getElementById('catalog-count-label');
+          if (countLabel) {
+            countLabel.textContent = `Showing ${filtered.length} of ${products.length} Fabrication Capabilities`;
+          }
+
+          if (filtered.length === 0) {
+            catalogContainer.innerHTML = `
+              <div style="grid-column: 1 / -1; padding: 3rem; text-align: center; border: 1px solid var(--color-stone-border);">
+                <p>No capabilities found under the selected category.</p>
+              </div>
+            `;
+            return;
+          }
+
+          filtered.forEach((product) => {
+            catalogContainer.appendChild(buildProductCard(product));
+          });
+        };
+
+        // Initial render
+        renderCards('all');
+
+        // Bind category filter tabs
+        const filterButtons = document.querySelectorAll('.catalog-filter');
+        filterButtons.forEach((btn) => {
+          btn.addEventListener('click', function () {
+            filterButtons.forEach((b) => b.classList.remove('active'));
+            this.classList.add('active');
+
+            currentFilter = this.getAttribute('data-filter') || 'all';
+            renderCards(currentFilter);
+          });
+        });
+      }
 
     } catch (err) {
       console.error('Error loading catalog:', err);
@@ -410,7 +554,7 @@
             }
           }
 
-          // 2. Insert into customer_inquiries table in Supabase
+          // 2. Insert a fresh row into customer_inquiries (never overwrites previous rows or blocks repeat emails)
           const inquiryPayload = {
             source: 'Product Quote',
             full_name: phone || email || 'Client',
@@ -426,20 +570,7 @@
             reference_file_name: uploadedFileName || null
           };
 
-          try {
-            const supabase = await getSupabase();
-            if (supabase) {
-              await supabase.from('customer_inquiries').insert([inquiryPayload]);
-            }
-            // Dual-dispatch to backend API endpoint
-            await fetch('/api/inquiries', {
-              method: 'POST',
-              headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify(inquiryPayload)
-            });
-          } catch (dbErr) {
-            console.warn('Inquiry record logged:', dbErr);
-          }
+          await insertCustomerInquiry(inquiryPayload);
 
           // 3. Generate WhatsApp link with live download link included
           const combinedNotes = `Contact Firm: ${phone} | ${email}\nNotes: ${notesVal}`;
@@ -461,6 +592,18 @@
               <strong>Project specifications captured & stored!</strong><br />
               ${uploadedFileUrl ? `Reference file uploaded to studio cloud.<br />` : ''}
               Routing to Tridimensional Creation's Guwahati studio desk on WhatsApp. Our 3D sculpting artists will review your specifications within 24 hours.
+            `;
+          }
+
+          quoteForm.reset();
+          if (fileLabel) {
+            fileLabel.innerHTML = `
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+                <polyline points="17 8 12 3 7 8"></polyline>
+                <line x1="12" y1="3" x2="12" y2="15"></line>
+              </svg>
+              <span>Attach Reference Photo or CAD File</span>
             `;
           }
 
@@ -502,12 +645,12 @@
         submitBtn.textContent = 'Uploading & Logging...';
       }
 
-      const name = document.getElementById('contact-name')?.value || 'Client';
-      const email = document.getElementById('contact-email')?.value || '';
-      const phone = document.getElementById('contact-phone')?.value || '';
-      const inquiryType = document.getElementById('contact-type')?.value || 'Project Inquiry';
-      const apptDate = document.getElementById('contact-date')?.value || '';
-      const brief = document.getElementById('contact-brief')?.value || '';
+      const name = document.getElementById('contact-name')?.value.trim() || 'Client';
+      const email = document.getElementById('contact-email')?.value.trim() || '';
+      const phone = document.getElementById('contact-phone')?.value.trim() || '';
+      const inquiryType = document.getElementById('contact-type')?.value.trim() || 'Project Inquiry';
+      const apptDate = document.getElementById('contact-date')?.value.trim() || '';
+      const brief = document.getElementById('contact-brief')?.value.trim() || '';
 
       let uploadedFileUrl = '';
       let uploadedFileName = '';
@@ -534,19 +677,7 @@
         reference_file_name: uploadedFileName || null
       };
 
-      try {
-        const supabase = await getSupabase();
-        if (supabase) {
-          await supabase.from('customer_inquiries').insert([inquiryPayload]);
-        }
-        await fetch('/api/inquiries', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(inquiryPayload)
-        });
-      } catch (err) {
-        console.warn('Contact logging note:', err);
-      }
+      await insertCustomerInquiry(inquiryPayload);
 
       // Open WhatsApp routing with file link embedded
       const fullMessage = [
@@ -672,27 +803,134 @@
     });
   }
 
+  function applyPreviewImageToSlot(container, imageUrl, title) {
+    if (!container || !imageUrl) return;
+    if (container.tagName === 'IMG') {
+      container.src = imageUrl;
+      if (title) container.alt = title;
+      return;
+    }
+
+    const img = document.createElement('img');
+    img.src = imageUrl;
+    img.alt = title || 'Tridimensional Creation Studio Visual';
+    img.loading = 'lazy';
+    img.decoding = 'async';
+    img.style.width = '100%';
+    img.style.height = '100%';
+    img.style.objectFit = 'cover';
+    img.style.display = 'block';
+
+    container.style.padding = '0';
+    container.innerHTML = '';
+    container.appendChild(img);
+  }
+
   async function initHomePageAssets() {
     const marqueeTrack =
       document.querySelector('.infinite-marquee-section .marquee-track') ||
       document.querySelector('.marquee-viewport .marquee-track');
-    if (!marqueeTrack) return;
+    const applicationsSection = document.getElementById('applications');
+
+    if (!marqueeTrack && !applicationsSection) return;
 
     try {
       const supabase = await getSupabase();
       if (!supabase) return;
 
-      const { data, error } = await supabase
-        .from('page_assets')
-        .select('*')
-        .eq('page_name', 'home')
-        .eq('section_name', 'home-marquee')
-        .order('created_at', { ascending: false });
+      const [pageAssetsRes, portfolioRes, catalogRes] = await Promise.all([
+        supabase
+          .from('page_assets')
+          .select('*')
+          .eq('page_name', 'home')
+          .order('sort_order', { ascending: true })
+          .order('created_at', { ascending: false }),
+        applicationsSection
+          ? supabase
+              .from('portfolio_galleries')
+              .select('*')
+              .order('created_at', { ascending: false })
+          : Promise.resolve({ data: [], error: null }),
+        applicationsSection
+          ? supabase
+              .from('catalog_capabilities')
+              .select('*')
+              .order('created_at', { ascending: false })
+          : Promise.resolve({ data: [], error: null })
+      ]);
 
-      if (error || !data || data.length === 0) return;
+      const pageAssets = !pageAssetsRes.error && Array.isArray(pageAssetsRes.data) ? pageAssetsRes.data : [];
+      const portfolioItems = !portfolioRes.error && Array.isArray(portfolioRes.data) ? portfolioRes.data : [];
+      const catalogItems = !catalogRes.error && Array.isArray(catalogRes.data) ? catalogRes.data : [];
 
-      renderMarqueeSlides(marqueeTrack, data, 'page_assets');
-      console.log(`Populated ${data.length} custom home marquee slides from Supabase page_assets.`);
+      if (marqueeTrack) {
+        const marqueeAssets = pageAssets.filter((item) => item.section_name === 'home-marquee' && item.image_url);
+        if (marqueeAssets.length > 0) {
+          renderMarqueeSlides(marqueeTrack, marqueeAssets, 'page_assets');
+          console.log(`Populated ${marqueeAssets.length} custom home marquee slides from Supabase page_assets.`);
+        }
+      }
+
+      if (applicationsSection) {
+        const slotSelectors = [
+          {
+            section: 'home-app-decor',
+            subGallery: 'decor',
+            keywords: ['decor', 'jali', 'clock', 'wall', 'mirror', 'mural'],
+            order: 1,
+            selector: '#applications a[href="gallery-decor.html"] .product-card > div:first-child'
+          },
+          {
+            section: 'home-app-furniture',
+            subGallery: 'furniture',
+            keywords: ['furniture', 'wood', 'door', 'fluted', 'cabinet', 'table', '3d cnc'],
+            order: 2,
+            selector: '#applications a[href="gallery-furniture.html"] .product-card > div:first-child'
+          },
+          {
+            section: 'home-app-retail',
+            subGallery: 'retail',
+            keywords: ['retail', 'commercial', 'signage', 'display', 'brand', '2d cnc'],
+            order: 3,
+            selector: '#applications a[href="gallery-retail.html"] .product-card > div:first-child'
+          },
+          {
+            section: 'home-app-art',
+            subGallery: 'art',
+            keywords: ['art', 'figurine', 'sculpt', 'resin', 'deity', 'bust', '3d print'],
+            order: 4,
+            selector: '#applications a[href="gallery-art.html"] .product-card > div:first-child'
+          }
+        ];
+
+        const genericAppAssets = pageAssets.filter((item) => item.section_name === 'home-applications' && item.image_url);
+        const matchesKeywords = (record, keywords) => {
+          const text = `${record.category || ''} ${record.title || ''} ${record.slug || ''}`.toLowerCase();
+          return keywords.some((kw) => text.includes(kw));
+        };
+
+        slotSelectors.forEach((slot, idx) => {
+          const directMatch = pageAssets.find((item) => item.section_name === slot.section && item.image_url);
+          const orderMatch =
+            genericAppAssets.find((item) => Number(item.sort_order) === slot.order) ||
+            genericAppAssets[idx];
+          const portfolioMatch =
+            portfolioItems.find((item) => item.image_url && item.sub_gallery === slot.subGallery) ||
+            portfolioItems.find((item) => item.image_url && matchesKeywords(item, slot.keywords));
+          const catalogMatch = catalogItems.find(
+            (item) => item.image_url && /^https?:\/\//i.test(item.image_url) && matchesKeywords(item, slot.keywords)
+          );
+
+          const chosen = directMatch || orderMatch || portfolioMatch || catalogMatch;
+
+          if (chosen?.image_url) {
+            const container =
+              document.querySelector(`[data-asset-section="${slot.section}"]`) ||
+              document.querySelector(slot.selector);
+            applyPreviewImageToSlot(container, chosen.image_url, chosen.title);
+          }
+        });
+      }
     } catch (err) {
       console.warn('Home page assets note:', err);
     }
@@ -700,11 +938,13 @@
 
   /**
    * 09. ABOUT PAGE ASSETS INTEGRATION (For about.html)
-   * Fetches `page_assets` where `page_name = 'about'` and `section_name = 'foundation-story'`
+   * Fetches `page_assets` where `page_name = 'about'` and applies `image_url` to
+   * About page visuals (`foundation-story`, `about-hero`, and any matching `[data-asset-section]`).
    */
   async function initAboutPageAssets() {
     const foundationImg = document.querySelector('.foundation-img');
-    if (!foundationImg) return;
+    const originSection = document.getElementById('origin');
+    if (!foundationImg && !originSection) return;
 
     try {
       const supabase = await getSupabase();
@@ -714,15 +954,26 @@
         .from('page_assets')
         .select('*')
         .eq('page_name', 'about')
-        .eq('section_name', 'foundation-story')
-        .order('created_at', { ascending: false })
-        .limit(1)
-        .single();
+        .order('created_at', { ascending: false });
 
-      if (!error && data?.image_url) {
-        foundationImg.src = data.image_url;
-        foundationImg.alt = data.title || 'Tridimensional Creation Studio';
+      if (error || !data || data.length === 0) return;
+
+      const foundationAsset = data.find((item) => item.section_name === 'foundation-story' && item.image_url);
+      if (foundationImg && foundationAsset?.image_url) {
+        foundationImg.src = foundationAsset.image_url;
+        foundationImg.alt = foundationAsset.title || 'Tridimensional Creation Studio';
         console.log('Updated foundation-story image from Supabase page_assets.');
+      }
+
+      const heroAsset = data.find((item) => item.section_name === 'about-hero' && item.image_url);
+      if (heroAsset?.image_url) {
+        const explicitHeroSlot = document.querySelector('[data-asset-section="about-hero"]');
+        const heroBgLayer = document.querySelector('.section-hero .grid-2 > div:nth-child(2) > div:first-child');
+        const targetHero = explicitHeroSlot || heroBgLayer;
+        if (targetHero) {
+          applyPreviewImageToSlot(targetHero, heroAsset.image_url, heroAsset.title);
+          console.log('Updated about-hero visual from Supabase page_assets.');
+        }
       }
     } catch (err) {
       console.warn('About page asset note:', err);

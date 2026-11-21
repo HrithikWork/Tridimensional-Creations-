@@ -78,16 +78,19 @@ export function sanitizeFileName(name) {
  * Dedicated bucket file uploader with timestamped unique filenames:
  * `${Date.now()}-${cleanFileName}`
  */
-export async function uploadFileToBucket(bucketName, file) {
+export async function uploadFileToBucket(bucketName, file, options = {}) {
+  const { throwOnError = false } = options;
+
   if (!file) {
     throw new Error('No file provided for upload.');
   }
 
   const cleanName = sanitizeFileName(file.name);
-  const uniqueFileName = `${Date.now()}-${cleanName}`;
+  const randomSuffix = Math.random().toString(36).slice(2, 7);
+  const uniqueFileName = `${Date.now()}-${randomSuffix}-${cleanName}`;
 
   try {
-    const { data, error } = await supabase.storage
+    const { error } = await supabase.storage
       .from(bucketName)
       .upload(uniqueFileName, file, {
         cacheControl: '3600',
@@ -95,8 +98,18 @@ export async function uploadFileToBucket(bucketName, file) {
       });
 
     if (error) {
-      console.warn(`[Storage] Upload error in bucket "${bucketName}":`, error.message);
-      // Attempt fallback public URL generation even if upload had bucket warning
+      console.error(`[Storage] Upload error in bucket "${bucketName}":`, error.message);
+      if (throwOnError) {
+        throw new Error(`Storage upload failed (${bucketName}): ${error.message}`);
+      }
+      return {
+        success: false,
+        fileName: uniqueFileName,
+        originalName: file.name,
+        publicUrl: null,
+        bucket: bucketName,
+        error: error.message
+      };
     }
 
     const { data: urlData } = supabase.storage
@@ -114,15 +127,16 @@ export async function uploadFileToBucket(bucketName, file) {
     };
   } catch (err) {
     console.error(`[Storage] Exception uploading to ${bucketName}:`, err);
-    // Provide deterministic URL as fallback so workflows never hard-fail
-    const fallbackUrl = `${resolvedUrl}/storage/v1/object/public/${bucketName}/${uniqueFileName}`;
+    if (throwOnError) {
+      throw err;
+    }
     return {
-      success: true,
+      success: false,
       fileName: uniqueFileName,
       originalName: file.name,
-      publicUrl: fallbackUrl,
+      publicUrl: null,
       bucket: bucketName,
-      warning: err.message
+      error: err.message
     };
   }
 }
