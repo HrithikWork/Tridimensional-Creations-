@@ -12,18 +12,78 @@
   // Studio Production Hotline / WhatsApp Destination
   const STUDIO_WHATSAPP_NUMBER = '918011958307';
   const STUDIO_EMAIL = 'tricreations.official@gmail.com';
+  const FALLBACK_SUPABASE_URL = 'https://merpldiljqqirpognrlp.supabase.co';
+  const FALLBACK_SUPABASE_ANON_KEY = 'sb_publishable_ZJZ3JbP2ZJIrTh1VDm416A_aD2Q78cn';
+
+  /**
+   * Resolves Supabase REST URL and anon key from window globals or project fallbacks
+   */
+  function getSupabaseRestConfig() {
+    const rawUrl = (typeof window !== 'undefined' && window.SUPABASE_URL) || FALLBACK_SUPABASE_URL;
+    const rawKey = (typeof window !== 'undefined' && window.SUPABASE_ANON_KEY) || FALLBACK_SUPABASE_ANON_KEY;
+    return {
+      url: String(rawUrl).trim().replace(/\/rest\/v1\/?$/, ''),
+      key: String(rawKey).trim().replace(/^\[|\]$/g, '').trim()
+    };
+  }
+
+  /**
+   * Direct PostgREST fetch() fallback whenever window.supabaseClient is null or unavailable
+   */
+  async function fetchSupabaseRest(table, queryString = 'select=*') {
+    try {
+      const { url, key } = getSupabaseRestConfig();
+      const qs = queryString
+        ? (queryString.startsWith('?') ? queryString : `?${queryString}`)
+        : '?select=*';
+      const response = await fetch(`${url}/rest/v1/${encodeURIComponent(table)}${qs}`, {
+        method: 'GET',
+        headers: {
+          apikey: key,
+          Authorization: `Bearer ${key}`,
+          Accept: 'application/json'
+        }
+      });
+      if (!response.ok) {
+        return { data: null, error: new Error(`Supabase REST HTTP ${response.status} on ${table}`) };
+      }
+      const json = await response.json();
+      return { data: Array.isArray(json) ? json : (json ? [json] : []), error: null };
+    } catch (err) {
+      return { data: null, error: err };
+    }
+  }
 
   /**
    * Helper to get initialized Supabase client
    */
   async function getSupabase() {
     if (window.supabaseClient) return window.supabaseClient;
+    if (window._supabaseClientInstance) return window._supabaseClientInstance;
     try {
       const mod = await import('/supabaseClient.js');
-      return mod.supabase;
+      return mod.supabase || null;
     } catch {
       return null;
     }
+  }
+
+  /**
+   * Queries a Supabase table via SDK client when available, falling back to direct REST fetch()
+   */
+  async function queryTableWithFallback(table, clientQueryFn, restQueryString = 'select=*') {
+    const supabase = await getSupabase();
+    if (supabase && typeof clientQueryFn === 'function') {
+      try {
+        const result = await clientQueryFn(supabase);
+        if (result && !result.error && Array.isArray(result.data)) {
+          return result;
+        }
+      } catch (err) {
+        console.warn(`Supabase SDK query error on ${table}, falling back to REST fetch():`, err);
+      }
+    }
+    return fetchSupabaseRest(table, restQueryString);
   }
 
   /**
@@ -256,28 +316,33 @@
       let fallbackProducts = [];
       let supabaseProducts = [];
 
-      const [fallbackRes, supabaseClient] = await Promise.all([
+      const [fallbackRes, catalogRes] = await Promise.all([
         fetch('/products.json').then((r) => (r.ok ? r.json() : [])).catch(() => []),
-        getSupabase()
+        queryTableWithFallback(
+          'catalog_capabilities',
+          (client) => client.from('catalog_capabilities').select('*').order('slug', { ascending: true }),
+          'select=*&order=slug.asc'
+        )
       ]);
 
       fallbackProducts = Array.isArray(fallbackRes) ? fallbackRes : [];
 
-      if (supabaseClient) {
-        const { data, error } = await supabaseClient
-          .from('catalog_capabilities')
-          .select('*')
-          .order('slug', { ascending: true });
-
-        if (!error && data && data.length > 0) {
-          supabaseProducts = data.map((item) => ({
-            id: item.slug || item.id,
-            category: item.category,
-            title: item.title,
-            image_url: item.image_url,
-            image_placeholder: item.image_url || '/Images/cnc-leaf-petals-door-grill.svg'
-          }));
+      let catalogRows = !catalogRes.error && Array.isArray(catalogRes.data) ? catalogRes.data : [];
+      if (catalogRes.error) {
+        const plainRes = await fetchSupabaseRest('catalog_capabilities', 'select=*');
+        if (!plainRes.error && Array.isArray(plainRes.data)) {
+          catalogRows = plainRes.data;
         }
+      }
+
+      if (catalogRows.length > 0) {
+        supabaseProducts = catalogRows.map((item) => ({
+          id: item.slug || item.id,
+          category: item.category,
+          title: item.title,
+          image_url: item.image_url,
+          image_placeholder: item.image_url || '/Images/cnc-leaf-petals-door-grill.svg'
+        }));
       }
 
       if (supabaseProducts.length > 0 && fallbackProducts.length > 0) {
@@ -405,28 +470,34 @@
 
     try {
       let product = null;
-      const supabase = await getSupabase();
+      const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(productId);
+      const encodedId = encodeURIComponent(productId);
+      const restFilter = isUuid
+        ? `select=*&or=(slug.eq.${encodedId},id.eq.${encodedId})&limit=1`
+        : `select=*&slug=eq.${encodedId}&limit=1`;
 
-      if (supabase) {
-        const { data, error } = await supabase
-          .from('catalog_capabilities')
-          .select('*')
-          .or(`slug.eq.${productId},id.eq.${productId}`)
-          .single();
+      const { data: detailRows, error: detailError } = await queryTableWithFallback(
+        'catalog_capabilities',
+        (client) => {
+          const query = client.from('catalog_capabilities').select('*');
+          return (isUuid ? query.or(`slug.eq.${productId},id.eq.${productId}`) : query.eq('slug', productId)).limit(1);
+        },
+        restFilter
+      );
 
-        if (!error && data) {
-          product = {
-            id: data.slug || data.id,
-            category: data.category,
-            title: data.title,
-            description: data.description,
-            design_scope: Array.isArray(data.design_scope) ? data.design_scope : [],
-            where_to_use: Array.isArray(data.where_to_use) ? data.where_to_use : [],
-            tech_specs: data.tech_specs || {},
-            customization: data.customization,
-            image_placeholder: data.image_url
-          };
-        }
+      const data = !detailError && Array.isArray(detailRows) && detailRows.length > 0 ? detailRows[0] : null;
+      if (data) {
+        product = {
+          id: data.slug || data.id,
+          category: data.category,
+          title: data.title,
+          description: data.description,
+          design_scope: Array.isArray(data.design_scope) ? data.design_scope : [],
+          where_to_use: Array.isArray(data.where_to_use) ? data.where_to_use : [],
+          tech_specs: data.tech_specs || {},
+          customization: data.customization,
+          image_placeholder: data.image_url
+        };
       }
 
       // Fallback to /products.json
@@ -805,9 +876,35 @@
 
   function applyPreviewImageToSlot(container, imageUrl, title) {
     if (!container || !imageUrl) return;
+
     if (container.tagName === 'IMG') {
-      container.src = imageUrl;
+      const siblingSvg = container.parentElement ? container.parentElement.querySelector(':scope > svg') : null;
+      container.onload = () => {
+        container.style.display = 'block';
+        if (siblingSvg) {
+          siblingSvg.style.display = 'none';
+        }
+      };
+      container.onerror = () => {
+        container.onerror = null;
+        if (siblingSvg) {
+          container.style.display = 'none';
+          siblingSvg.style.display = '';
+        }
+      };
       if (title) container.alt = title;
+      container.src = imageUrl;
+      container.style.display = 'block';
+      container.dataset.assetLoaded = 'true';
+      if (container.complete && container.naturalWidth > 0 && siblingSvg) {
+        siblingSvg.style.display = 'none';
+      }
+      return;
+    }
+
+    const nestedImg = container.querySelector(':scope > img[data-asset-section]');
+    if (nestedImg) {
+      applyPreviewImageToSlot(nestedImg, imageUrl, title);
       return;
     }
 
@@ -824,6 +921,20 @@
     container.style.padding = '0';
     container.innerHTML = '';
     container.appendChild(img);
+    container.dataset.assetLoaded = 'true';
+  }
+
+  function applyPageAssetsToMatchingSlots(assets) {
+    if (!Array.isArray(assets) || assets.length === 0) return;
+    const slotElements = document.querySelectorAll('[data-asset-section]');
+    slotElements.forEach((el) => {
+      const sectionKey = (el.getAttribute('data-asset-section') || '').trim();
+      if (!sectionKey) return;
+      const match = assets.find((item) => item && item.section_name === sectionKey && item.image_url);
+      if (match?.image_url) {
+        applyPreviewImageToSlot(el, match.image_url, match.title);
+      }
+    });
   }
 
   async function initHomePageAssets() {
@@ -835,31 +946,53 @@
     if (!marqueeTrack && !applicationsSection) return;
 
     try {
-      const supabase = await getSupabase();
-      if (!supabase) return;
-
       const [pageAssetsRes, portfolioRes, catalogRes] = await Promise.all([
-        supabase
-          .from('page_assets')
-          .select('*')
-          .eq('page_name', 'home')
-          .order('updated_at', { ascending: false }),
-        applicationsSection
-          ? supabase
-              .from('portfolio_galleries')
+        queryTableWithFallback(
+          'page_assets',
+          (client) =>
+            client
+              .from('page_assets')
               .select('*')
-              .order('created_at', { ascending: false })
+              .eq('page_name', 'home')
+              .order('updated_at', { ascending: false }),
+          'select=*&page_name=eq.home&order=updated_at.desc'
+        ),
+        applicationsSection
+          ? queryTableWithFallback(
+              'portfolio_galleries',
+              (client) =>
+                client
+                  .from('portfolio_galleries')
+                  .select('*')
+                  .order('created_at', { ascending: false }),
+              'select=*&order=created_at.desc'
+            )
           : Promise.resolve({ data: [], error: null }),
         applicationsSection
-          ? supabase
-              .from('catalog_capabilities')
-              .select('*')
-              .order('created_at', { ascending: false })
+          ? queryTableWithFallback(
+              'catalog_capabilities',
+              (client) =>
+                client
+                  .from('catalog_capabilities')
+                  .select('*')
+                  .order('created_at', { ascending: false }),
+              'select=*&order=created_at.desc'
+            )
           : Promise.resolve({ data: [], error: null })
       ]);
 
       const pageAssets = !pageAssetsRes.error && Array.isArray(pageAssetsRes.data) ? pageAssetsRes.data : [];
-      const portfolioItems = !portfolioRes.error && Array.isArray(portfolioRes.data) ? portfolioRes.data : [];
+      let portfolioItems = !portfolioRes.error && Array.isArray(portfolioRes.data) ? portfolioRes.data : [];
+      if (applicationsSection && portfolioItems.length === 0) {
+        const altGalleryRes = await queryTableWithFallback(
+          'gallery_items',
+          (client) => client.from('gallery_items').select('*').order('created_at', { ascending: false }),
+          'select=*&order=created_at.desc'
+        );
+        if (!altGalleryRes.error && Array.isArray(altGalleryRes.data) && altGalleryRes.data.length > 0) {
+          portfolioItems = altGalleryRes.data;
+        }
+      }
       const catalogItems = !catalogRes.error && Array.isArray(catalogRes.data) ? catalogRes.data : [];
 
       if (marqueeTrack) {
@@ -869,6 +1002,8 @@
           console.log(`Populated ${marqueeAssets.length} custom home marquee slides from Supabase page_assets.`);
         }
       }
+
+      applyPageAssetsToMatchingSlots(pageAssets);
 
       if (applicationsSection) {
         const slotSelectors = [
@@ -941,32 +1076,41 @@
    * About page visuals (`foundation-story`, `about-hero`, and any matching `[data-asset-section]`).
    */
   async function initAboutPageAssets() {
-    const foundationImg = document.querySelector('.foundation-img');
+    const foundationImg =
+      document.querySelector('[data-asset-section="foundation-story"]') ||
+      document.querySelector('.foundation-img');
+    const explicitHeroSlot = document.querySelector('[data-asset-section="about-hero"]');
     const originSection = document.getElementById('origin');
-    if (!foundationImg && !originSection) return;
+    if (!foundationImg && !explicitHeroSlot && !originSection) return;
 
     try {
-      const supabase = await getSupabase();
-      if (!supabase) return;
-
-      const { data, error } = await supabase
-        .from('page_assets')
-        .select('*')
-        .eq('page_name', 'about')
-        .order('updated_at', { ascending: false });
+      const { data, error } = await queryTableWithFallback(
+        'page_assets',
+        (client) =>
+          client
+            .from('page_assets')
+            .select('*')
+            .eq('page_name', 'about')
+            .order('updated_at', { ascending: false }),
+        'select=*&page_name=eq.about&order=updated_at.desc'
+      );
 
       if (error || !data || data.length === 0) return;
 
+      applyPageAssetsToMatchingSlots(data);
+
       const foundationAsset = data.find((item) => item.section_name === 'foundation-story' && item.image_url);
       if (foundationImg && foundationAsset?.image_url) {
-        foundationImg.src = foundationAsset.image_url;
-        foundationImg.alt = foundationAsset.title || 'Tridimensional Creation Studio';
+        applyPreviewImageToSlot(
+          foundationImg,
+          foundationAsset.image_url,
+          foundationAsset.title || 'Tridimensional Creation Studio'
+        );
         console.log('Updated foundation-story image from Supabase page_assets.');
       }
 
       const heroAsset = data.find((item) => item.section_name === 'about-hero' && item.image_url);
       if (heroAsset?.image_url) {
-        const explicitHeroSlot = document.querySelector('[data-asset-section="about-hero"]');
         const heroBgLayer = document.querySelector('.section-hero .grid-2 > div:nth-child(2) > div:first-child');
         const targetHero = explicitHeroSlot || heroBgLayer;
         if (targetHero) {
@@ -979,6 +1123,45 @@
     }
   }
 
+  /**
+   * 10. UNIVERSAL [data-asset-section] HYDRATION
+   * Ensures any remaining [data-asset-section] slot on any page is populated from `page_assets`
+   * even if its `page_name` differs or it resides outside home/about sections.
+   */
+  async function initRemainingDataAssetSlots() {
+    const allSlots = Array.from(document.querySelectorAll('[data-asset-section]'));
+    if (allSlots.length === 0) return;
+
+    const unloadedSlots = allSlots.filter((el) => el.dataset.assetLoaded !== 'true');
+    if (unloadedSlots.length === 0) return;
+
+    try {
+      const { data, error } = await queryTableWithFallback(
+        'page_assets',
+        (client) =>
+          client
+            .from('page_assets')
+            .select('*')
+            .order('updated_at', { ascending: false }),
+        'select=*&order=updated_at.desc'
+      );
+
+      if (error || !Array.isArray(data) || data.length === 0) return;
+
+      unloadedSlots.forEach((el) => {
+        if (el.dataset.assetLoaded === 'true') return;
+        const sectionKey = (el.getAttribute('data-asset-section') || '').trim();
+        if (!sectionKey) return;
+        const match = data.find((item) => item && item.section_name === sectionKey && item.image_url);
+        if (match?.image_url) {
+          applyPreviewImageToSlot(el, match.image_url, match.title);
+        }
+      });
+    } catch (err) {
+      console.warn('Universal data-asset-section hydration note:', err);
+    }
+  }
+
   // Self-Initialization on DOMContentLoaded
   document.addEventListener('DOMContentLoaded', () => {
     initSmoothScrolling();
@@ -987,8 +1170,9 @@
     loadCatalog();
     loadProductDetail();
     initContactForm();
-    initHomePageAssets();
-    initAboutPageAssets();
+    Promise.allSettled([initHomePageAssets(), initAboutPageAssets()]).then(() => {
+      initRemainingDataAssetSlots();
+    });
   });
 
   // Export functions to window for global or external script access if needed

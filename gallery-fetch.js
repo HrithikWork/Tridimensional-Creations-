@@ -5,7 +5,77 @@
  * Supports gallery.html as well as gallery-decor.html, gallery-furniture.html, gallery-retail.html, and gallery-art.html.
  */
 
-import { supabase } from './supabaseClient.js';
+import { supabase, FALLBACK_SUPABASE_URL, FALLBACK_SUPABASE_ANON_KEY } from './supabaseClient.js';
+
+function getSupabaseRestConfig() {
+  const rawUrl = (typeof window !== 'undefined' && window.SUPABASE_URL) || FALLBACK_SUPABASE_URL;
+  const rawKey = (typeof window !== 'undefined' && window.SUPABASE_ANON_KEY) || FALLBACK_SUPABASE_ANON_KEY;
+  return {
+    url: String(rawUrl).trim().replace(/\/rest\/v1\/?$/, ''),
+    key: String(rawKey).trim().replace(/^\[|\]$/g, '').trim()
+  };
+}
+
+function getActiveSupabaseClient() {
+  if (typeof window !== 'undefined') {
+    if (window.supabaseClient) return window.supabaseClient;
+    if (window._supabaseClientInstance) return window._supabaseClientInstance;
+  }
+  return supabase || null;
+}
+
+async function fetchSupabaseRest(table, queryString = 'select=*') {
+  try {
+    const { url, key } = getSupabaseRestConfig();
+    const qs = queryString
+      ? (queryString.startsWith('?') ? queryString : `?${queryString}`)
+      : '?select=*';
+    const res = await fetch(`${url}/rest/v1/${encodeURIComponent(table)}${qs}`, {
+      method: 'GET',
+      headers: {
+        apikey: key,
+        Authorization: `Bearer ${key}`,
+        Accept: 'application/json'
+      }
+    });
+    if (!res.ok) {
+      return { data: null, error: new Error(`Supabase REST HTTP ${res.status} on ${table}`) };
+    }
+    const json = await res.json();
+    return { data: Array.isArray(json) ? json : (json ? [json] : []), error: null };
+  } catch (err) {
+    return { data: null, error: err };
+  }
+}
+
+async function fetchGalleryTable(table) {
+  const client = getActiveSupabaseClient();
+  if (client) {
+    try {
+      const { data, error } = await client
+        .from(table)
+        .select('*')
+        .order('created_at', { ascending: false });
+      if (!error && Array.isArray(data) && data.length > 0) {
+        return data;
+      }
+      if (error) {
+        console.warn(`Supabase ${table} query note:`, error.message);
+      }
+    } catch (err) {
+      console.warn(`Supabase ${table} SDK exception, using REST fallback:`, err);
+    }
+  }
+
+  let restRes = await fetchSupabaseRest(table, 'select=*&order=created_at.desc');
+  if (restRes.error) {
+    restRes = await fetchSupabaseRest(table, 'select=*');
+  }
+  if (!restRes.error && Array.isArray(restRes.data) && restRes.data.length > 0) {
+    return restRes.data;
+  }
+  return null;
+}
 
 // Global reference to store fetched records for live in-memory filtering
 let portfolioRecords = [];
@@ -289,18 +359,9 @@ export async function loadPortfolioGallery() {
     // Check if sub-gallery page
     const subGalPage = detectCurrentSubGallery();
 
-    let fetchedData = null;
-    if (supabase) {
-      const { data, error } = await supabase
-        .from('portfolio_galleries')
-        .select('*')
-        .order('created_at', { ascending: false });
-
-      if (error) {
-        console.warn('Supabase portfolio query note:', error.message);
-      } else if (data && data.length > 0) {
-        fetchedData = data;
-      }
+    let fetchedData = await fetchGalleryTable('portfolio_galleries');
+    if (!fetchedData || fetchedData.length === 0) {
+      fetchedData = await fetchGalleryTable('gallery_items');
     }
 
     if (fetchedData && fetchedData.length > 0) {

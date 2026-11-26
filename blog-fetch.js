@@ -4,7 +4,48 @@
  * blog.html (architectural grid) and article.html (full editorial reading view).
  */
 
-import { supabase } from './supabaseClient.js';
+import { supabase, FALLBACK_SUPABASE_URL, FALLBACK_SUPABASE_ANON_KEY } from './supabaseClient.js';
+
+function getSupabaseRestConfig() {
+  const rawUrl = (typeof window !== 'undefined' && window.SUPABASE_URL) || FALLBACK_SUPABASE_URL;
+  const rawKey = (typeof window !== 'undefined' && window.SUPABASE_ANON_KEY) || FALLBACK_SUPABASE_ANON_KEY;
+  return {
+    url: String(rawUrl).trim().replace(/\/rest\/v1\/?$/, ''),
+    key: String(rawKey).trim().replace(/^\[|\]$/g, '').trim()
+  };
+}
+
+function getActiveSupabaseClient() {
+  if (typeof window !== 'undefined') {
+    if (window.supabaseClient) return window.supabaseClient;
+    if (window._supabaseClientInstance) return window._supabaseClientInstance;
+  }
+  return supabase || null;
+}
+
+async function fetchSupabaseRest(table, queryString = 'select=*') {
+  try {
+    const { url, key } = getSupabaseRestConfig();
+    const qs = queryString
+      ? (queryString.startsWith('?') ? queryString : `?${queryString}`)
+      : '?select=*';
+    const res = await fetch(`${url}/rest/v1/${encodeURIComponent(table)}${qs}`, {
+      method: 'GET',
+      headers: {
+        apikey: key,
+        Authorization: `Bearer ${key}`,
+        Accept: 'application/json'
+      }
+    });
+    if (!res.ok) {
+      return { data: null, error: new Error(`Supabase REST HTTP ${res.status} on ${table}`) };
+    }
+    const json = await res.json();
+    return { data: Array.isArray(json) ? json : (json ? [json] : []), error: null };
+  } catch (err) {
+    return { data: null, error: err };
+  }
+}
 
 function formatDate(isoString) {
   if (!isoString) return 'Recent';
@@ -28,10 +69,34 @@ export async function loadBlogGrid() {
   if (!grid) return;
 
   try {
-    const { data, error } = await supabase
-      .from('blogs')
-      .select('*')
-      .order('published_date', { ascending: false });
+    let data = null;
+    let error = null;
+    const client = getActiveSupabaseClient();
+
+    if (client) {
+      try {
+        const sdkRes = await client
+          .from('blogs')
+          .select('*')
+          .order('published_date', { ascending: false });
+        data = sdkRes.data;
+        error = sdkRes.error;
+      } catch (sdkErr) {
+        error = sdkErr;
+      }
+    }
+
+    if (!client || error) {
+      let restRes = await fetchSupabaseRest('blogs', 'select=*&order=published_date.desc');
+      if (restRes.error) {
+        restRes = await fetchSupabaseRest('blogs', 'select=*&order=created_at.desc');
+      }
+      if (restRes.error) {
+        restRes = await fetchSupabaseRest('blogs', 'select=*');
+      }
+      data = restRes.data;
+      error = restRes.error;
+    }
 
     if (error) {
       console.warn('Error fetching blogs from Supabase:', error.message);
@@ -104,11 +169,36 @@ export async function loadArticleDetail() {
   if (!articleId) return; // Keep standard sample article if no ?id= param
 
   try {
-    const { data: post, error } = await supabase
-      .from('blogs')
-      .select('*')
-      .eq('id', articleId)
-      .single();
+    let post = null;
+    let error = null;
+    const client = getActiveSupabaseClient();
+
+    if (client) {
+      try {
+        const sdkRes = await client
+          .from('blogs')
+          .select('*')
+          .eq('id', articleId)
+          .single();
+        post = sdkRes.data;
+        error = sdkRes.error;
+      } catch (sdkErr) {
+        error = sdkErr;
+      }
+    }
+
+    if (!client || error || !post) {
+      const restRes = await fetchSupabaseRest(
+        'blogs',
+        `select=*&id=eq.${encodeURIComponent(articleId)}&limit=1`
+      );
+      if (!restRes.error && Array.isArray(restRes.data) && restRes.data.length > 0) {
+        post = restRes.data[0];
+        error = null;
+      } else {
+        error = restRes.error || error;
+      }
+    }
 
     if (error || !post) {
       console.warn('Article not found in Supabase blogs, using default content.');
