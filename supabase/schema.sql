@@ -86,16 +86,17 @@ CREATE TABLE IF NOT EXISTS public.blogs (
 
 ALTER TABLE public.blogs ADD COLUMN IF NOT EXISTS cover_image_url TEXT;
 
--- 1.5 Page Assets (Home Marquee, Application Cards, About Story)
+-- 1.5 Page Assets (Home Marquee, Application Cards, About Story & Hero Visual)
 CREATE TABLE IF NOT EXISTS public.page_assets (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    created_at TIMESTAMP WITH TIME ZONE DEFAULT timezone('utc'::text, now()) NOT NULL,
     page_name TEXT NOT NULL, -- 'home', 'about'
-    section_name TEXT NOT NULL, -- 'home-marquee', 'home-applications', 'foundation-story'
+    section_name TEXT NOT NULL, -- 'home-marquee', 'home-app-decor', 'home-app-furniture', 'home-app-retail', 'home-app-art', 'foundation-story', 'about-hero'
     title TEXT NOT NULL,
     image_url TEXT NOT NULL,
-    sort_order INT DEFAULT 0
+    updated_at TIMESTAMP WITH TIME ZONE DEFAULT timezone('utc'::text, now()) NOT NULL
 );
+
+ALTER TABLE public.page_assets ADD COLUMN IF NOT EXISTS updated_at TIMESTAMP WITH TIME ZONE DEFAULT timezone('utc'::text, now()) NOT NULL;
 
 -- ==============================================================================
 -- 2. ROW LEVEL SECURITY (RLS) POLICIES
@@ -128,6 +129,8 @@ CREATE POLICY "Manage catalog_capabilities" ON public.catalog_capabilities FOR A
 CREATE POLICY "Public read blogs" ON public.blogs FOR SELECT TO anon, authenticated USING (true);
 CREATE POLICY "Manage blogs" ON public.blogs FOR ALL TO anon, authenticated USING (true) WITH CHECK (true);
 
+DROP POLICY IF EXISTS "Public read page_assets" ON public.page_assets;
+DROP POLICY IF EXISTS "Manage page_assets" ON public.page_assets;
 CREATE POLICY "Public read page_assets" ON public.page_assets FOR SELECT TO anon, authenticated USING (true);
 CREATE POLICY "Manage page_assets" ON public.page_assets FOR ALL TO anon, authenticated USING (true) WITH CHECK (true);
 

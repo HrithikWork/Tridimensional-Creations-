@@ -1390,16 +1390,32 @@ function initBlogForm() {
 // ==============================================================================
 // 8. TAB 5: HOME & ABOUT PAGE ASSETS CONTROLLER
 // ==============================================================================
+function formatAssetSaveError(err) {
+  const msg = err?.message || String(err || 'Unknown error');
+  if (err?.code === '42501' || /row-level security/i.test(msg)) {
+    return 'Permission denied by Supabase RLS on page_assets. Sign in with your Supabase Admin account (not Studio Desk Session bypass) or apply the page_assets policy in supabase/schema.sql.';
+  }
+  return msg;
+}
+
 async function loadAssets() {
   const tbody = document.getElementById('assets-tbody');
   const countBadge = document.getElementById('count-assets');
   const countLabel = document.getElementById('assets-count-label');
 
   try {
-    const { data, error } = await supabase
+    let { data, error } = await supabase
       .from('page_assets')
       .select('*')
-      .order('created_at', { ascending: false });
+      .order('updated_at', { ascending: false });
+
+    if (error && error.code === '42703') {
+      const fallbackRes = await supabase
+        .from('page_assets')
+        .select('*');
+      data = fallbackRes.data;
+      error = fallbackRes.error;
+    }
 
     if (error) throw error;
     state.assets = data || [];
@@ -1431,10 +1447,10 @@ function renderAssetsTable(items) {
       <td>
         <img src="${item.image_url}" alt="${item.title}" style="width: 50px; height: 50px; object-fit: cover; border-radius: 4px; border: 1px solid var(--admin-border);" />
       </td>
-      <td><strong>${item.page_name.toUpperCase()}</strong></td>
+      <td><strong>${(item.page_name || '').toUpperCase()}</strong></td>
       <td><code>${item.section_name}</code></td>
       <td>${item.title}</td>
-      <td style="font-size: 0.75rem;">${formatDate(item.created_at)}</td>
+      <td style="font-size: 0.75rem;">${formatDate(item.updated_at || item.created_at)}</td>
       <td>
         <div style="display: flex; gap: 0.35rem;">
           <button class="admin-btn admin-btn-secondary admin-btn-sm edit-asset-btn" data-id="${item.id}">Edit</button>
@@ -1501,7 +1517,7 @@ function renderAssetsTable(items) {
           showToast('Page asset and storage image deleted.');
           loadAssets();
         } catch (err) {
-          showToast('Error deleting asset: ' + err.message, true);
+          showToast('Error deleting asset: ' + formatAssetSaveError(err), true);
         }
       }
     });
@@ -1560,7 +1576,6 @@ function initStaticPreviewSlotHandlers() {
       const section = btn.getAttribute('data-slot-section');
       const page = btn.getAttribute('data-slot-page') || 'home';
       const title = btn.getAttribute('data-slot-title') || section;
-      const sortOrder = parseInt(btn.getAttribute('data-slot-order') || '0', 10) || 0;
       const fileInput = document.getElementById(`slot-file-${section}`);
       const file = fileInput?.files && fileInput.files[0];
 
@@ -1601,7 +1616,7 @@ function initStaticPreviewSlotHandlers() {
           .select('id, image_url')
           .eq('page_name', page)
           .eq('section_name', section)
-          .order('created_at', { ascending: false })
+          .order('updated_at', { ascending: false })
           .limit(1);
 
         if (lookupError) throw lookupError;
@@ -1612,7 +1627,7 @@ function initStaticPreviewSlotHandlers() {
           section_name: section,
           title,
           image_url: imageUrl,
-          sort_order: sortOrder
+          updated_at: new Date().toISOString()
         };
 
         if (existingRows && existingRows.length > 0) {
@@ -1637,7 +1652,7 @@ function initStaticPreviewSlotHandlers() {
         loadAssets();
       } catch (err) {
         console.error(`Error saving preview card (${section}):`, err);
-        showToast('Error saving preview card: ' + err.message, true);
+        showToast('Error saving preview card: ' + formatAssetSaveError(err), true);
       } finally {
         btn.disabled = false;
         btn.textContent = originalText;
@@ -1721,7 +1736,7 @@ function initAssetForm() {
           .select('id, image_url')
           .eq('page_name', 'about')
           .eq('section_name', sectionName)
-          .order('created_at', { ascending: false })
+          .order('updated_at', { ascending: false })
           .limit(1);
 
         if (lookupError) throw lookupError;
@@ -1731,7 +1746,8 @@ function initAssetForm() {
           page_name: 'about',
           section_name: sectionName,
           title: assetTitle,
-          image_url: imageUrl
+          image_url: imageUrl,
+          updated_at: new Date().toISOString()
         };
 
         if (existingRows && existingRows.length > 0) {
@@ -1761,10 +1777,11 @@ function initAssetForm() {
         loadAssets();
       } catch (err) {
         console.error('Error uploading about page asset:', err);
+        const readableErr = formatAssetSaveError(err);
         if (previewStatus) {
-          previewStatus.textContent = 'Upload failed: ' + err.message;
+          previewStatus.textContent = 'Upload failed: ' + readableErr;
         }
-        showToast('Error saving about page asset: ' + err.message, true);
+        showToast('Error saving about page asset: ' + readableErr, true);
       } finally {
         aboutAssetInput.value = '';
       }
@@ -1820,7 +1837,8 @@ function initAssetForm() {
         page_name,
         section_name,
         title,
-        image_url: imageUrl
+        image_url: imageUrl,
+        updated_at: new Date().toISOString()
       };
 
       if (editId) {
@@ -1840,7 +1858,7 @@ function initAssetForm() {
       cancelBtn.click();
       loadAssets();
     } catch (err) {
-      showToast('Error saving asset: ' + err.message, true);
+      showToast('Error saving asset: ' + formatAssetSaveError(err), true);
     } finally {
       submitBtn.disabled = false;
       submitBtn.textContent = document.getElementById('asset-edit-id').value

@@ -843,8 +843,7 @@
           .from('page_assets')
           .select('*')
           .eq('page_name', 'home')
-          .order('sort_order', { ascending: true })
-          .order('created_at', { ascending: false }),
+          .order('updated_at', { ascending: false }),
         applicationsSection
           ? supabase
               .from('portfolio_galleries')
@@ -954,7 +953,7 @@
         .from('page_assets')
         .select('*')
         .eq('page_name', 'about')
-        .order('created_at', { ascending: false });
+        .order('updated_at', { ascending: false });
 
       if (error || !data || data.length === 0) return;
 
