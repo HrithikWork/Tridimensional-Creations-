@@ -104,28 +104,170 @@
   }
 
   /**
-   * Perform a fresh row insert into `customer_inquiries` (including reference
-   * file URLs if uploaded) without overwriting previous rows or blocking repeat emails.
+   * Escapes HTML special characters for safe feedback rendering
+   */
+  function escapeHtmlText(str) {
+    return String(str ?? '')
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#39;');
+  }
+
+  /**
+   * Direct Supabase PostgREST POST fallback for inserting into a table
+   */
+  async function insertSupabaseRest(table, row) {
+    try {
+      const { url, key } = getSupabaseRestConfig();
+      const response = await fetch(`${url}/rest/v1/${encodeURIComponent(table)}`, {
+        method: 'POST',
+        headers: {
+          apikey: key,
+          Authorization: `Bearer ${key}`,
+          'Content-Type': 'application/json',
+          Prefer: 'return=minimal'
+        },
+        body: JSON.stringify(row)
+      });
+
+      if (!response.ok) {
+        let errorMessage = `Supabase REST HTTP ${response.status}`;
+        try {
+          const errBody = await response.json();
+          if (errBody && (errBody.message || errBody.details || errBody.hint)) {
+            errorMessage = errBody.message || errBody.details || errBody.hint;
+          }
+        } catch {
+          // Non-JSON error body
+        }
+        return { ok: false, error: errorMessage };
+      }
+
+      return { ok: true, error: null };
+    } catch (err) {
+      return { ok: false, error: err?.message || 'Network error while saving inquiry.' };
+    }
+  }
+
+  /**
+   * Reads a trimmed field value from a live form using exact element ID, form element name,
+   * select option fallback, and FormData fallback.
+   */
+  function readFormField(form, elementId, fieldName) {
+    const byFormId = form && elementId ? form.querySelector(`#${elementId}`) : null;
+    const byDocId = elementId ? document.getElementById(elementId) : null;
+    const byName = form && fieldName && form.elements ? form.elements.namedItem(fieldName) : null;
+    const candidates = [byFormId, byDocId, byName];
+
+    for (const candidate of candidates) {
+      if (!candidate) continue;
+      const el = candidate instanceof RadioNodeList ? candidate[0] : candidate;
+      if (!el) continue;
+
+      if (el.tagName === 'SELECT') {
+        const selectVal = typeof el.value === 'string' && el.value.trim()
+          ? el.value.trim()
+          : (el.options && el.selectedIndex >= 0 ? String(el.options[el.selectedIndex].value || el.options[el.selectedIndex].text || '').trim() : '');
+        if (selectVal) return selectVal;
+      } else if (typeof el.value === 'string' && el.value.trim()) {
+        return el.value.trim();
+      }
+    }
+
+    if (form && fieldName && typeof FormData !== 'undefined') {
+      try {
+        const fdVal = new FormData(form).get(fieldName);
+        if (typeof fdVal === 'string' && fdVal.trim()) {
+          return fdVal.trim();
+        }
+      } catch {
+        // Ignore FormData read errors
+      }
+    }
+
+    return '';
+  }
+
+  /**
+   * Perform a fresh row insert into `customer_inquiries` mapped strictly to the live
+   * Supabase columns, using the Supabase client with a direct REST fetch() fallback.
    */
   async function insertCustomerInquiry(payload) {
-    const { id: _ignoredId, ...cleanPayload } = payload || {};
+    const cleanPayload = payload || {};
+    const baseSource = String(
+      cleanPayload.inquiry_source || cleanPayload.source || (cleanPayload.product_title ? 'Product Quote' : 'Studio Appointment')
+    ).trim();
+    const productTitle = cleanPayload.product_title ? String(cleanPayload.product_title).trim() : '';
+    const serviceType = cleanPayload.service_type ? String(cleanPayload.service_type).trim() : '';
+    const rawNotes = cleanPayload.project_notes ?? cleanPayload.message ?? '';
+    const trimmedNotes = String(rawNotes).trim();
+
+    const rawName = cleanPayload.client_name ?? cleanPayload.full_name ?? '';
+    const rawEmail = cleanPayload.client_email ?? cleanPayload.email ?? '';
+    const rawPhone = cleanPayload.client_phone ?? cleanPayload.phone ?? '';
+    const rawDate = cleanPayload.preferred_date ?? cleanPayload.appointment_date ?? '';
+
+    const trimmedName = String(rawName).trim();
+    const trimmedEmail = String(rawEmail).trim();
+    const trimmedPhone = String(rawPhone).trim();
+    const trimmedDate = String(rawDate).trim();
+
+    const isContactSubmission =
+      Boolean(cleanPayload.is_contact_form) ||
+      (!productTitle && /appointment|contact|studio/i.test(baseSource));
+
+    // Guard against blank / Anonymous rows before hitting the database
+    if (isContactSubmission) {
+      const missingFields = [];
+      if (!trimmedName) missingFields.push('Full Name / Company Name');
+      if (!trimmedPhone && !trimmedEmail) missingFields.push('WhatsApp Number or Email Address');
+      if (!trimmedNotes) missingFields.push('Project Brief');
+
+      if (missingFields.length > 0) {
+        return {
+          ok: false,
+          validationError: true,
+          error: `Please fill in the required fields before submitting: ${missingFields.join(', ')}.`,
+          row: null
+        };
+      }
+    } else if (!trimmedPhone && !trimmedEmail) {
+      return {
+        ok: false,
+        validationError: true,
+        error: 'Please provide your Email Address or Phone / WhatsApp Number before submitting.',
+        row: null
+      };
+    }
+
+    const noteParts = [];
+    if (productTitle) noteParts.push(`Product: ${productTitle}`);
+    if (serviceType && serviceType !== productTitle) {
+      noteParts.push(productTitle ? `Category: ${serviceType}` : `Nature of Inquiry: ${serviceType}`);
+    }
+    if (trimmedNotes) noteParts.push(trimmedNotes);
+
+    const projectNotes = noteParts.join('\n') || baseSource;
+    const clientName = trimmedName || trimmedEmail || trimmedPhone;
+
     const freshRow = {
-      source: cleanPayload.source || (cleanPayload.product_title ? 'Product Quote' : 'Studio Appointment'),
-      full_name: String(cleanPayload.full_name || cleanPayload.phone || cleanPayload.email || 'Client').trim(),
-      email: String(cleanPayload.email || 'inquiry@tridimensional.in').trim(),
-      phone: cleanPayload.phone ? String(cleanPayload.phone).trim() : null,
-      service_type: cleanPayload.service_type ? String(cleanPayload.service_type).trim() : 'General Inquiry',
-      product_title: cleanPayload.product_title ? String(cleanPayload.product_title).trim() : null,
+      inquiry_source: baseSource,
+      client_name: clientName,
+      client_email: trimmedEmail || null,
+      client_phone: trimmedPhone || null,
+      preferred_date: trimmedDate || null,
+      project_notes: projectNotes,
       width_x: cleanPayload.width_x ? String(cleanPayload.width_x).trim() : null,
       height_y: cleanPayload.height_y ? String(cleanPayload.height_y).trim() : null,
       thickness_z: cleanPayload.thickness_z ? String(cleanPayload.thickness_z).trim() : null,
-      appointment_date: cleanPayload.appointment_date ? String(cleanPayload.appointment_date).trim() : null,
-      message: cleanPayload.message ? String(cleanPayload.message).trim() : '',
       status: 'New',
       reference_file_url: cleanPayload.reference_file_url || null,
-      reference_file_name: cleanPayload.reference_file_name || null,
-      created_at: new Date().toISOString()
+      reference_file_name: cleanPayload.reference_file_name || null
     };
+
+    let lastError = null;
 
     try {
       const supabase = await getSupabase();
@@ -137,27 +279,25 @@
         if (!error) {
           return { ok: true, via: 'supabase', row: freshRow };
         }
-        console.warn('Supabase customer_inquiries insert failed, falling back to /api/inquiries:', error.message);
+        lastError = error.message || 'Supabase insert error';
+        console.warn('Supabase customer_inquiries insert failed, falling back to direct REST fetch():', lastError);
       }
     } catch (dbErr) {
-      console.warn('Supabase customer_inquiries insert exception, falling back to /api/inquiries:', dbErr);
+      lastError = dbErr?.message || 'Supabase client exception';
+      console.warn('Supabase customer_inquiries insert exception, falling back to direct REST fetch():', dbErr);
     }
 
-    try {
-      const res = await fetch('/api/inquiries', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(freshRow)
-      });
-      if (res.ok) {
-        return { ok: true, via: 'api', row: freshRow };
-      }
-      console.warn('Fallback /api/inquiries returned status:', res.status);
-    } catch (apiErr) {
-      console.warn('Fallback /api/inquiries exception:', apiErr);
+    const restResult = await insertSupabaseRest('customer_inquiries', freshRow);
+    if (restResult.ok) {
+      return { ok: true, via: 'rest', row: freshRow };
     }
 
-    return { ok: false, row: freshRow };
+    console.error('Direct REST customer_inquiries insert failed:', restResult.error || lastError);
+    return {
+      ok: false,
+      error: restResult.error || lastError || 'Could not save your inquiry to the database.',
+      row: null
+    };
   }
 
   /**
@@ -605,18 +745,21 @@
             submitBtn.textContent = 'Processing & Uploading...';
           }
 
-          const email = document.getElementById('quote-email')?.value.trim() || '';
-          const phone = document.getElementById('quote-phone')?.value.trim() || '';
-          const widthVal = document.getElementById('quote-width')?.value.trim() || '';
-          const heightVal = document.getElementById('quote-height')?.value.trim() || '';
-          const thkVal = document.getElementById('quote-thickness')?.value.trim() || '';
-          const notesVal = document.getElementById('quote-notes')?.value.trim() || '';
+          const form = e.currentTarget || quoteForm;
+          const quoteName = readFormField(form, 'quote-name', 'name');
+          const email = readFormField(form, 'quote-email', 'email');
+          const phone = readFormField(form, 'quote-phone', 'phone');
+          const preferredDate = readFormField(form, 'quote-date', 'date');
+          const widthVal = readFormField(form, 'quote-width', 'width');
+          const heightVal = readFormField(form, 'quote-height', 'height');
+          const thkVal = readFormField(form, 'quote-thickness', 'thickness');
+          const notesVal = readFormField(form, 'quote-notes', 'notes');
 
           let uploadedFileUrl = '';
           let uploadedFileName = '';
 
           // 1. Upload file to dedicated 'customer-uploads' bucket if attached
-          if (fileInput && fileInput.files && fileInput.files[0]) {
+          if ((phone || email) && fileInput && fileInput.files && fileInput.files[0]) {
             const file = fileInput.files[0];
             uploadedFileName = file.name;
             const uploadResult = await uploadCustomerFile(file);
@@ -625,33 +768,54 @@
             }
           }
 
-          // 2. Insert a fresh row into customer_inquiries (never overwrites previous rows or blocks repeat emails)
+          // 2. Insert a fresh row into customer_inquiries (strictly mapped to live schema columns)
           const inquiryPayload = {
-            source: 'Product Quote',
-            full_name: phone || email || 'Client',
-            email: email,
-            phone: phone,
+            inquiry_source: 'Product Quote',
+            client_name: quoteName || email || phone,
+            client_email: email,
+            client_phone: phone,
+            preferred_date: preferredDate || null,
             product_title: product.title,
             service_type: product.category,
-            width_x: widthVal,
-            height_y: heightVal,
-            thickness_z: thkVal,
-            message: notesVal,
+            project_notes: notesVal,
+            width_x: widthVal || null,
+            height_y: heightVal || null,
+            thickness_z: thkVal || null,
             reference_file_url: uploadedFileUrl || null,
             reference_file_name: uploadedFileName || null
           };
 
-          await insertCustomerInquiry(inquiryPayload);
+          const insertResult = await insertCustomerInquiry(inquiryPayload);
+          const feedback = document.getElementById('quote-feedback');
 
-          // 3. Generate WhatsApp link with live download link included
+          if (!insertResult || !insertResult.ok || !insertResult.row) {
+            if (feedback) {
+              feedback.style.display = 'block';
+              feedback.style.backgroundColor = '#FDF2F2';
+              feedback.style.color = '#991B1B';
+              feedback.style.border = '1px solid #F5C2C7';
+              feedback.style.padding = '1rem';
+              feedback.style.borderRadius = '4px';
+              feedback.innerHTML = insertResult?.validationError
+                ? `<strong>Missing Required Details</strong><br />${escapeHtmlText(insertResult.error)}`
+                : `
+                  <strong>Could not submit inquiry.</strong><br />
+                  We were unable to save your request to our studio database${insertResult?.error ? ` (${escapeHtmlText(insertResult.error)})` : ''}. Please try again in a moment.
+                `;
+            }
+
+            if (submitBtn) {
+              submitBtn.disabled = false;
+              submitBtn.textContent = originalText;
+            }
+            return;
+          }
+
+          // 3. Only after database insert succeeds: generate & open WhatsApp link and show confirmation
           const combinedNotes = `Contact Firm: ${phone} | ${email}\nNotes: ${notesVal}`;
           const waUrl = generateWhatsAppLink(product.title, widthVal, heightVal, thkVal, combinedNotes, uploadedFileUrl);
-
-          // Open WhatsApp
           window.open(waUrl, '_blank');
 
-          // Confirmation notice
-          const feedback = document.getElementById('quote-feedback');
           if (feedback) {
             feedback.style.display = 'block';
             feedback.style.backgroundColor = '#F0F9F2';
@@ -660,7 +824,7 @@
             feedback.style.padding = '1rem';
             feedback.style.borderRadius = '4px';
             feedback.innerHTML = `
-              <strong>Project specifications captured & stored!</strong><br />
+              <strong>Project specifications captured &amp; stored!</strong><br />
               ${uploadedFileUrl ? `Reference file uploaded to studio cloud.<br />` : ''}
               Routing to Tridimensional Creation's Guwahati studio desk on WhatsApp. Our 3D sculpting artists will review your specifications within 24 hours.
             `;
@@ -716,18 +880,22 @@
         submitBtn.textContent = 'Uploading & Logging...';
       }
 
-      const name = document.getElementById('contact-name')?.value.trim() || 'Client';
-      const email = document.getElementById('contact-email')?.value.trim() || '';
-      const phone = document.getElementById('contact-phone')?.value.trim() || '';
-      const inquiryType = document.getElementById('contact-type')?.value.trim() || 'Project Inquiry';
-      const apptDate = document.getElementById('contact-date')?.value.trim() || '';
-      const brief = document.getElementById('contact-brief')?.value.trim() || '';
+      const form = e.currentTarget || contactForm;
+      const name = readFormField(form, 'contact-name', 'name');
+      const email = readFormField(form, 'contact-email', 'email');
+      const phone = readFormField(form, 'contact-phone', 'phone');
+      const inquiryType = readFormField(form, 'contact-type', 'type') || 'General Inquiry';
+      const apptDate = readFormField(form, 'contact-date', 'date');
+      const brief = readFormField(form, 'contact-brief', 'brief');
+      const widthVal = readFormField(form, 'contact-width', 'width');
+      const heightVal = readFormField(form, 'contact-height', 'height');
+      const thkVal = readFormField(form, 'contact-thickness', 'thickness');
 
       let uploadedFileUrl = '';
       let uploadedFileName = '';
 
-      // Upload file to dedicated 'customer-uploads' bucket
-      if (contactFileInput && contactFileInput.files && contactFileInput.files[0]) {
+      // Upload file to dedicated 'customer-uploads' bucket only when required contact fields are present
+      if (name && (phone || email) && brief && contactFileInput && contactFileInput.files && contactFileInput.files[0]) {
         const file = contactFileInput.files[0];
         uploadedFileName = file.name;
         const uploadResult = await uploadCustomerFile(file);
@@ -737,20 +905,48 @@
       }
 
       const inquiryPayload = {
-        source: 'Studio Appointment',
-        full_name: name,
-        email: email,
-        phone: phone,
+        is_contact_form: true,
+        inquiry_source: 'Studio Appointment',
+        client_name: name,
+        client_email: email,
+        client_phone: phone,
+        preferred_date: apptDate || null,
         service_type: inquiryType,
-        appointment_date: apptDate,
-        message: brief,
+        project_notes: brief,
+        width_x: widthVal || null,
+        height_y: heightVal || null,
+        thickness_z: thkVal || null,
         reference_file_url: uploadedFileUrl || null,
         reference_file_name: uploadedFileName || null
       };
 
-      await insertCustomerInquiry(inquiryPayload);
+      const insertResult = await insertCustomerInquiry(inquiryPayload);
+      const feedback = document.getElementById('contact-feedback');
 
-      // Open WhatsApp routing with file link embedded
+      if (!insertResult || !insertResult.ok || !insertResult.row) {
+        if (feedback) {
+          feedback.style.display = 'block';
+          feedback.style.backgroundColor = '#FDF2F2';
+          feedback.style.color = '#991B1B';
+          feedback.style.border = '1px solid #F5C2C7';
+          feedback.style.padding = '1rem';
+          feedback.style.marginTop = '1rem';
+          feedback.innerHTML = insertResult?.validationError
+            ? `<strong>Missing Required Details</strong><br />${escapeHtmlText(insertResult.error)}`
+            : `
+              <strong>Submission Failed</strong><br />
+              We could not save your inquiry to our studio database${insertResult?.error ? ` (${escapeHtmlText(insertResult.error)})` : ''}. Please check your details and try again.
+            `;
+        }
+
+        if (submitBtn) {
+          submitBtn.disabled = false;
+          submitBtn.textContent = originalBtnText;
+        }
+        return;
+      }
+
+      // Only after database insert succeeds: open WhatsApp and show green confirmation banner
       const fullMessage = [
         `*TRIDIMENSIONAL CREATION — STUDIO CONSULTATION INQUIRY*`,
         ``,
@@ -769,7 +965,6 @@
       const waUrl = `https://wa.me/${STUDIO_WHATSAPP_NUMBER}?text=${encodeURIComponent(fullMessage)}`;
       window.open(waUrl, '_blank');
 
-      const feedback = document.getElementById('contact-feedback');
       if (feedback) {
         feedback.style.display = 'block';
         feedback.style.backgroundColor = '#f4fbf6';
@@ -779,7 +974,7 @@
         feedback.style.marginTop = '1rem';
         feedback.innerHTML = `
           <strong>Inquiry Received!</strong><br />
-          Thank you, ${name}. Your project request has been logged in our studio database. Our engineering and digital sculpting team will review your specifications within 24 hours.
+          Thank you, ${escapeHtmlText(name)}. Your project request has been logged in our studio database. Our engineering and digital sculpting team will review your specifications within 24 hours.
         `;
       }
 

@@ -291,6 +291,15 @@ async function removeStorageObjectByUrl(publicUrl, fallbackBucket = null) {
 // ==============================================================================
 // 4. TAB 1: CUSTOMER INQUIRIES & APPOINTMENTS CONTROLLER
 // ==============================================================================
+function escapeInquiryHtml(value) {
+  return String(value ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
 async function loadInquiries() {
   const tbody = document.getElementById('inquiries-tbody');
   const countBadge = document.getElementById('count-inquiries');
@@ -302,13 +311,13 @@ async function loadInquiries() {
       .select('*')
       .order('created_at', { ascending: false });
 
-    // Only fall back to quotes_and_appointments if customer_inquiries query errors
+    // Safely retry without ordering by created_at if created_at column is absent
     if (error) {
-      const fallback = await supabase
-        .from('quotes_and_appointments')
-        .select('*')
-        .order('created_at', { ascending: false });
-      data = fallback.data || [];
+      const retry = await supabase
+        .from('customer_inquiries')
+        .select('*');
+      if (retry.error) throw retry.error;
+      data = retry.data;
     }
 
     state.inquiries = Array.isArray(data) ? data : [];
@@ -323,7 +332,7 @@ async function loadInquiries() {
     }
   } catch (err) {
     console.error('Error fetching customer inquiries:', err);
-    tbody.innerHTML = `<tr><td colspan="9" style="text-align: center; color: #C0392B;">Error loading inquiries: ${err.message}</td></tr>`;
+    tbody.innerHTML = `<tr><td colspan="9" style="text-align: center; color: #C0392B;">Error loading inquiries: ${escapeInquiryHtml(err.message)}</td></tr>`;
   }
 }
 
@@ -331,12 +340,13 @@ function filterInquiries(items, query) {
   if (!query) return items;
   return items.filter((item) => {
     return (
-      (item.full_name && item.full_name.toLowerCase().includes(query)) ||
-      (item.email && item.email.toLowerCase().includes(query)) ||
-      (item.phone && item.phone.toLowerCase().includes(query)) ||
-      (item.product_title && item.product_title.toLowerCase().includes(query)) ||
-      (item.service_type && item.service_type.toLowerCase().includes(query)) ||
-      (item.message && item.message.toLowerCase().includes(query))
+      (item.client_name && String(item.client_name).toLowerCase().includes(query)) ||
+      (item.client_email && String(item.client_email).toLowerCase().includes(query)) ||
+      (item.client_phone && String(item.client_phone).toLowerCase().includes(query)) ||
+      (item.inquiry_source && String(item.inquiry_source).toLowerCase().includes(query)) ||
+      (item.project_notes && String(item.project_notes).toLowerCase().includes(query)) ||
+      (item.preferred_date && String(item.preferred_date).toLowerCase().includes(query)) ||
+      (item.status && String(item.status).toLowerCase().includes(query))
     );
   });
 }
@@ -354,43 +364,66 @@ function renderInquiriesTable(items) {
     return;
   }
 
-  tbody.innerHTML = items.map((item) => {
-    const source = item.source || (item.product_title ? 'Product Quote' : 'Studio Appointment');
-    const status = item.status || 'New';
-    const fileUrl = item.reference_file_url || item.uploaded_file_url || '';
-    const fileName = item.reference_file_name || 'Download File';
+  tbody.innerHTML = items.map((row) => {
+    const rowId = row.id !== undefined && row.id !== null ? String(row.id) : '';
+    const hasId = Boolean(rowId);
+    const createdDisplay = row.created_at ? formatDate(row.created_at) : '—';
+    const inquirySource = String(row.inquiry_source || '').trim() || 'Studio Inquiry';
+    const clientName = String(row.client_name || '').trim() || 'Anonymous';
+    const clientEmail = String(row.client_email || '').trim();
+    const clientPhone = String(row.client_phone || '').trim();
+    const preferredDate = String(row.preferred_date || '').trim();
+    const projectNotes = String(row.project_notes || '').trim();
+    const status = String(row.status || '').trim() || 'New';
+    const fileUrl = String(row.reference_file_url || '').trim();
+    const fileName = String(row.reference_file_name || '').trim() || 'Download File';
 
-    // Format WhatsApp reply message
+    // Split scope headline (e.g. "Nature of Inquiry: ..." or "Product: ...") from detail notes cleanly
+    const noteLines = projectNotes ? projectNotes.split('\n').map((l) => l.trim()).filter(Boolean) : [];
+    let scopeTitle = inquirySource;
+    let scopeDetailLines = noteLines;
+    if (noteLines.length > 0 && /^(Product|Nature of Inquiry|Service):/i.test(noteLines[0])) {
+      scopeTitle = noteLines[0].replace(/^(Product|Nature of Inquiry|Service):\s*/i, '').trim() || inquirySource;
+      scopeDetailLines = noteLines.slice(1);
+    }
+
+    // Format WhatsApp reply message using row.client_phone
     const replyText = encodeURIComponent(
-      `Hello ${item.full_name},\nThank you for reaching out to Tridimensional Creation regarding your inquiry for "${item.product_title || item.service_type || 'Custom Fabrication'}".\nOur design & engineering team reviewed your request and would like to share the next steps.`
+      `Hello ${clientName},\nThank you for reaching out to Tridimensional Creation regarding your inquiry ("${scopeTitle}").\nOur design & engineering team reviewed your request and would like to share the next steps.`
     );
-    const waUrl = item.phone ? `https://wa.me/${item.phone.replace(/[^0-9]/g, '')}?text=${replyText}` : `https://wa.me/${STUDIO_PHONE}?text=${replyText}`;
+    const rawDigits = clientPhone ? clientPhone.replace(/[^0-9]/g, '') : '';
+    const waDigits = rawDigits.length === 10 ? `91${rawDigits}` : rawDigits;
+    const waUrl = waDigits
+      ? `https://wa.me/${waDigits}?text=${replyText}`
+      : `https://wa.me/${STUDIO_PHONE}?text=${replyText}`;
 
-    const dims = [item.width_x, item.height_y, item.thickness_z].filter(Boolean).join(' × ') || 'Standard';
+    const dims = [row.width_x, row.height_y, row.thickness_z].filter(Boolean).join(' × ') || 'Standard';
+    const safeNotesHtml = scopeDetailLines.map((line) => escapeInquiryHtml(line)).join('<br />');
 
     return `
-      <tr data-id="${item.id}">
-        <td style="white-space: nowrap; font-size: 0.75rem;">${formatDate(item.created_at)}</td>
-        <td><span class="source-badge">${source}</span></td>
+      <tr data-id="${escapeInquiryHtml(rowId)}">
+        <td style="white-space: nowrap; font-size: 0.75rem;">${escapeInquiryHtml(createdDisplay)}</td>
+        <td><span class="source-badge">${escapeInquiryHtml(inquirySource)}</span></td>
         <td>
-          <strong style="color: var(--admin-primary);">${item.full_name || 'Anonymous'}</strong>
+          <strong style="color: var(--admin-primary);">${escapeInquiryHtml(clientName)}</strong>
         </td>
         <td>
           <div style="font-size: 0.75rem;">
-            ${item.phone ? `<div><a href="tel:${item.phone}" style="color: inherit; text-decoration: none;">📞 ${item.phone}</a></div>` : ''}
-            ${item.email ? `<div><a href="mailto:${item.email}" style="color: var(--admin-muted);">✉️ ${item.email}</a></div>` : ''}
+            ${clientPhone ? `<div><a href="tel:${escapeInquiryHtml(clientPhone)}" style="color: inherit; text-decoration: none;">📞 ${escapeInquiryHtml(clientPhone)}</a></div>` : ''}
+            ${clientEmail ? `<div><a href="mailto:${escapeInquiryHtml(clientEmail)}" style="color: var(--admin-muted);">✉️ ${escapeInquiryHtml(clientEmail)}</a></div>` : ''}
+            ${!clientPhone && !clientEmail ? '<span style="color: var(--admin-muted);">—</span>' : ''}
           </div>
         </td>
         <td>
-          <div style="font-weight: 600;">${item.product_title || item.service_type || 'General Fabrication'}</div>
-          ${item.message ? `<div style="font-size: 0.7rem; color: var(--admin-muted); max-width: 260px; line-height: 1.3;">${item.message}</div>` : ''}
-          ${item.appointment_date ? `<div style="font-size: 0.6875rem; color: var(--admin-primary); margin-top: 3px;">📅 Preferred: ${item.appointment_date}</div>` : ''}
+          <div style="font-weight: 600;">${escapeInquiryHtml(scopeTitle)}</div>
+          ${safeNotesHtml ? `<div style="font-size: 0.7rem; color: var(--admin-muted); max-width: 260px; line-height: 1.3;">${safeNotesHtml}</div>` : ''}
+          ${preferredDate ? `<div style="font-size: 0.6875rem; color: var(--admin-primary); margin-top: 3px;">📅 Preferred: ${escapeInquiryHtml(preferredDate)}</div>` : ''}
         </td>
-        <td style="font-size: 0.75rem; white-space: nowrap;">${dims}</td>
+        <td style="font-size: 0.75rem; white-space: nowrap;">${escapeInquiryHtml(dims)}</td>
         <td>
           ${fileUrl ? `
             <div style="display: flex; flex-direction: column; gap: 0.25rem; align-items: flex-start;">
-              <a href="${fileUrl}" target="_blank" rel="noopener noreferrer" class="admin-btn admin-btn-secondary admin-btn-sm" style="font-size: 0.7rem;" title="${fileName}">
+              <a href="${escapeInquiryHtml(fileUrl)}" target="_blank" rel="noopener noreferrer" class="admin-btn admin-btn-secondary admin-btn-sm" style="font-size: 0.7rem;" title="${escapeInquiryHtml(fileName)}">
                 <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                   <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
                   <polyline points="7 10 12 15 17 10"></polyline>
@@ -398,12 +431,12 @@ function renderInquiriesTable(items) {
                 </svg>
                 View File
               </a>
-              ${item.reference_file_name ? `<span style="font-size: 0.65rem; color: var(--admin-muted); max-width: 140px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;" title="${item.reference_file_name}">${item.reference_file_name}</span>` : ''}
+              ${row.reference_file_name ? `<span style="font-size: 0.65rem; color: var(--admin-muted); max-width: 140px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;" title="${escapeInquiryHtml(row.reference_file_name)}">${escapeInquiryHtml(row.reference_file_name)}</span>` : ''}
             </div>
           ` : '<span style="color: var(--admin-muted); font-size: 0.75rem;">No file</span>'}
         </td>
         <td>
-          <select class="admin-select inquiry-status-select" data-id="${item.id}" style="padding: 0.3rem 0.5rem; font-size: 0.75rem;">
+          <select class="admin-select inquiry-status-select" data-id="${escapeInquiryHtml(rowId)}" ${hasId ? '' : 'disabled'} style="padding: 0.3rem 0.5rem; font-size: 0.75rem;">
             <option value="New" ${status === 'New' ? 'selected' : ''}>New</option>
             <option value="Reviewed" ${status === 'Reviewed' ? 'selected' : ''}>Reviewed</option>
             <option value="In Production" ${status === 'In Production' ? 'selected' : ''}>In Production</option>
@@ -412,10 +445,10 @@ function renderInquiriesTable(items) {
         </td>
         <td>
           <div style="display: flex; gap: 0.35rem;">
-            <a href="${waUrl}" target="_blank" rel="noopener noreferrer" class="admin-btn admin-btn-success admin-btn-sm" title="Reply on WhatsApp">
+            <a href="${escapeInquiryHtml(waUrl)}" target="_blank" rel="noopener noreferrer" class="admin-btn admin-btn-success admin-btn-sm" title="Reply on WhatsApp">
               WhatsApp
             </a>
-            <button class="admin-btn admin-btn-danger admin-btn-sm delete-inquiry-btn" data-id="${item.id}">
+            <button class="admin-btn admin-btn-danger admin-btn-sm delete-inquiry-btn" data-id="${escapeInquiryHtml(rowId)}" ${hasId ? '' : 'disabled'}>
               Delete
             </button>
           </div>
@@ -428,6 +461,7 @@ function renderInquiriesTable(items) {
   tbody.querySelectorAll('.inquiry-status-select').forEach((select) => {
     select.addEventListener('change', async (e) => {
       const id = e.target.getAttribute('data-id');
+      if (!id) return;
       const newStatus = e.target.value;
       try {
         const { error } = await supabase
@@ -435,7 +469,7 @@ function renderInquiriesTable(items) {
           .update({ status: newStatus })
           .eq('id', id);
         if (error) throw error;
-        const matched = state.inquiries.find((entry) => String(entry.id) === String(id));
+        const matched = state.inquiries.find((entry) => entry.id !== undefined && String(entry.id) === String(id));
         if (matched) matched.status = newStatus;
         showToast(`Status updated to "${newStatus}".`);
       } catch (err) {
@@ -448,11 +482,11 @@ function renderInquiriesTable(items) {
   tbody.querySelectorAll('.delete-inquiry-btn').forEach((btn) => {
     btn.addEventListener('click', async (e) => {
       const id = e.target.getAttribute('data-id');
+      if (!id) return;
       if (confirm('Are you sure you want to delete this customer inquiry?')) {
         try {
           const { error } = await supabase.from('customer_inquiries').delete().eq('id', id);
           if (error) throw error;
-          await supabase.from('quotes_and_appointments').delete().eq('id', id);
           showToast('Inquiry deleted.');
           loadInquiries();
         } catch (err) {
