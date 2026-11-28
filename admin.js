@@ -3,7 +3,7 @@
  * Full-featured production CRUD management connected to Supabase and dedicated Storage Buckets.
  */
 
-import { supabase, BUCKETS, uploadFileToBucket } from './supabaseClient.js';
+import { supabase, BUCKETS, uploadFileToBucket, resolvedUrl, resolvedKey } from './supabaseClient.js';
 
 // Studio production WhatsApp phone number
 const STUDIO_PHONE = '918011958307';
@@ -243,16 +243,11 @@ function clearDropZonePreview(previewWrapId, previewImgId, previewNameId, stateK
 function parseSupabaseStorageUrl(publicUrl) {
   if (!publicUrl || typeof publicUrl !== 'string') return null;
   const trimmed = publicUrl.trim();
-  const marker = '/storage/v1/object/public/';
-  const idx = trimmed.indexOf(marker);
-  if (idx === -1) return null;
+  const match = trimmed.match(/\/storage\/v1\/object\/(?:public|sign|authenticated)\/([^/?#]+)\/([^?#]+)/i);
+  if (!match) return null;
 
-  const remainder = trimmed.slice(idx + marker.length).split(/[?#]/)[0];
-  const slashIdx = remainder.indexOf('/');
-  if (slashIdx <= 0) return null;
-
-  const bucket = decodeURIComponent(remainder.slice(0, slashIdx));
-  const objectPath = decodeURIComponent(remainder.slice(slashIdx + 1));
+  const bucket = decodeURIComponent(match[1]);
+  const objectPath = decodeURIComponent(match[2]);
   if (!bucket || !objectPath) return null;
 
   const knownBuckets = Object.values(BUCKETS);
@@ -266,25 +261,55 @@ function parseSupabaseStorageUrl(publicUrl) {
  * Non-fatal if the URL is external/local or the file was already removed.
  */
 async function removeStorageObjectByUrl(publicUrl, fallbackBucket = null) {
+  if (!publicUrl || typeof publicUrl !== 'string') return { skipped: true };
   const parsed = parseSupabaseStorageUrl(publicUrl);
-  if (!parsed) return { skipped: true };
+  const targetBucket = parsed?.bucket || fallbackBucket;
+  const objectPath = parsed?.objectPath || '';
+  if (!targetBucket || !objectPath) return { skipped: true };
 
-  const targetBucket = parsed.bucket || fallbackBucket;
-  if (!targetBucket || !parsed.objectPath) return { skipped: true };
+  const client = window.supabaseClient || supabase;
 
   try {
-    const { error } = await supabase.storage
+    const { error } = await client.storage
       .from(targetBucket)
-      .remove([parsed.objectPath]);
+      .remove([objectPath]);
 
-    if (error) {
-      console.warn(`[Storage] Could not remove ${targetBucket}/${parsed.objectPath}:`, error.message);
-      return { ok: false, error: error.message };
+    if (!error) {
+      return { ok: true, bucket: targetBucket, path: objectPath };
     }
-    return { ok: true, bucket: targetBucket, path: parsed.objectPath };
+    console.warn(`[Storage] SDK remove failed for ${targetBucket}/${objectPath}, trying REST fallback:`, error.message);
   } catch (err) {
-    console.warn(`[Storage] Exception removing ${targetBucket}/${parsed.objectPath}:`, err.message);
-    return { ok: false, error: err.message };
+    console.warn(`[Storage] SDK remove exception for ${targetBucket}/${objectPath}, trying REST fallback:`, err?.message || err);
+  }
+
+  // Fallback direct REST storage deletion using authenticated Bearer token if available
+  try {
+    const baseUrl = String(window.SUPABASE_URL || resolvedUrl || '').replace(/\/+$/, '');
+    const apiKey = String(window.SUPABASE_ANON_KEY || resolvedKey || '').trim();
+    let accessToken = '';
+    try {
+      const { data: sessionData } = await client.auth.getSession();
+      accessToken = sessionData?.session?.access_token || '';
+    } catch {
+      // Ignore session lookup failures
+    }
+
+    const encodedPath = objectPath.split('/').map((seg) => encodeURIComponent(seg)).join('/');
+    const res = await fetch(`${baseUrl}/storage/v1/object/${encodeURIComponent(targetBucket)}/${encodedPath}`, {
+      method: 'DELETE',
+      headers: {
+        apikey: apiKey,
+        Authorization: `Bearer ${accessToken || apiKey}`
+      }
+    });
+
+    if (res.ok || res.status === 404) {
+      return { ok: true, bucket: targetBucket, path: objectPath, via: 'rest' };
+    }
+    return { ok: false, error: `Storage REST HTTP ${res.status}` };
+  } catch (restErr) {
+    console.warn(`[Storage] REST remove failed for ${targetBucket}/${objectPath}:`, restErr?.message || restErr);
+    return { ok: false, error: restErr?.message || 'Storage delete failed' };
   }
 }
 
@@ -481,20 +506,129 @@ function renderInquiriesTable(items) {
   // Attach delete listeners scoped strictly by unique row id
   tbody.querySelectorAll('.delete-inquiry-btn').forEach((btn) => {
     btn.addEventListener('click', async (e) => {
-      const id = e.target.getAttribute('data-id');
-      if (!id) return;
-      if (confirm('Are you sure you want to delete this customer inquiry?')) {
-        try {
-          const { error } = await supabase.from('customer_inquiries').delete().eq('id', id);
-          if (error) throw error;
-          showToast('Inquiry deleted.');
-          loadInquiries();
-        } catch (err) {
-          showToast('Error deleting inquiry: ' + err.message, true);
+      const targetBtn = e.currentTarget;
+      const rowId = targetBtn.getAttribute('data-id');
+      if (!rowId) return;
+
+      if (!confirm('Are you sure you want to delete this customer inquiry?')) {
+        return;
+      }
+
+      const originalLabel = targetBtn.textContent;
+      targetBtn.disabled = true;
+      targetBtn.textContent = 'Deleting...';
+
+      const matchedInquiry = state.inquiries.find(
+        (entry) => entry.id !== undefined && String(entry.id) === String(rowId)
+      );
+
+      try {
+        await deleteCustomerInquiryRow(rowId);
+
+        // Delete any associated uploaded reference file from the customer-uploads bucket
+        if (matchedInquiry?.reference_file_url) {
+          await removeStorageObjectByUrl(matchedInquiry.reference_file_url, BUCKETS.CUSTOMER_UPLOADS);
         }
+
+        // Remove from local state, DOM, and update the Customer Inquiries badge count immediately
+        state.inquiries = state.inquiries.filter(
+          (entry) => !(entry.id !== undefined && String(entry.id) === String(rowId))
+        );
+
+        const countBadge = document.getElementById('count-inquiries');
+        if (countBadge) {
+          countBadge.textContent = state.inquiries.length;
+        }
+
+        const rowEl = targetBtn.closest('tr');
+        if (rowEl) {
+          rowEl.remove();
+        }
+
+        if (tbody.querySelectorAll('tr[data-id]').length === 0) {
+          renderInquiriesTable([]);
+        }
+
+        showToast('Inquiry deleted.');
+      } catch (err) {
+        console.error('Error deleting customer inquiry:', err);
+        targetBtn.disabled = false;
+        targetBtn.textContent = originalLabel;
+        showToast('Error deleting inquiry: ' + (err?.message || 'Delete failed'), true);
       }
     });
   });
+}
+
+/**
+ * Deletes a single customer_inquiries row by ID using the authenticated window.supabaseClient,
+ * falling back to a direct authenticated Supabase REST DELETE request if needed.
+ */
+async function deleteCustomerInquiryRow(rowId) {
+  const client = window.supabaseClient || supabase;
+  let lastError = null;
+
+  // 1. Primary path: authenticated Supabase JS client
+  if (client) {
+    try {
+      const { error } = await client
+        .from('customer_inquiries')
+        .delete()
+        .eq('id', rowId);
+
+      if (!error) {
+        return { ok: true, via: 'supabase' };
+      }
+      lastError = error.message || 'Supabase delete error';
+      console.warn('Supabase client delete failed, falling back to REST DELETE:', lastError);
+    } catch (sdkErr) {
+      lastError = sdkErr?.message || String(sdkErr);
+      console.warn('Supabase client delete threw an exception, falling back to REST DELETE:', sdkErr);
+    }
+  }
+
+  // 2. Fallback path: direct REST DELETE with apikey + logged-in user's Authorization Bearer access_token
+  const baseUrl = String(window.SUPABASE_URL || resolvedUrl || 'https://merpldiljqqirpognrlp.supabase.co').replace(/\/+$/, '');
+  const apiKey = String(window.SUPABASE_ANON_KEY || resolvedKey || '').trim();
+  let accessToken = '';
+
+  if (client?.auth?.getSession) {
+    try {
+      const { data: sessionData } = await client.auth.getSession();
+      accessToken = sessionData?.session?.access_token || '';
+    } catch (sessionErr) {
+      console.warn('Could not read Supabase auth session for REST DELETE:', sessionErr);
+    }
+  }
+
+  const headers = {
+    apikey: apiKey,
+    Authorization: `Bearer ${accessToken || apiKey}`,
+    Prefer: 'return=minimal'
+  };
+
+  const response = await fetch(
+    `${baseUrl}/rest/v1/customer_inquiries?id=eq.${encodeURIComponent(String(rowId))}`,
+    {
+      method: 'DELETE',
+      headers
+    }
+  );
+
+  if (!response.ok) {
+    let errText = `REST DELETE HTTP ${response.status}`;
+    try {
+      const errBody = await response.json();
+      if (errBody && (errBody.message || errBody.details || errBody.hint)) {
+        errText = errBody.message || errBody.details || errBody.hint;
+      }
+    } catch {
+      // Non-JSON error response
+    }
+    throw new Error(errText || lastError || 'Failed to delete inquiry.');
+  }
+
+  return { ok: true, via: 'rest' };
 }
 
 function initInquiriesSearch() {
