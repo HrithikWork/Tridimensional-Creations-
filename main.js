@@ -751,6 +751,26 @@
     return trimmed;
   }
 
+  function stripBracketedJargon(text) {
+    if (typeof text !== 'string') return '';
+    return text
+      .replace(/\s*\([^)]*\)/g, '')
+      .replace(/\s*[—–]\s*/g, ' - ')
+      .replace(/\s{2,}/g, ' ')
+      .trim();
+  }
+
+  function formatPublicCategoryLabel(rawCat) {
+    const cleaned = stripBracketedJargon(String(rawCat || ''));
+    const lower = cleaned.toLowerCase();
+    if (lower.includes('2d') && lower.includes('cnc')) return '2D CNC Router Works';
+    if (lower.includes('3d') && lower.includes('cnc')) return '3D CNC Router Works';
+    if (lower.includes('3d print') || /additive/i.test(String(rawCat || ''))) {
+      return 'Precision 3D Printing';
+    }
+    return cleaned;
+  }
+
   function mapSupabaseCapabilityRow(item) {
     const slugKey = String(item.slug || item.id || '').trim();
     const liveImage = normalizeCapabilityImageUrl(item.image_url);
@@ -758,14 +778,14 @@
       id: slugKey,
       slug: slugKey,
       raw_id: item.id !== undefined && item.id !== null ? String(item.id) : slugKey,
-      category: item.category || '',
-      title: item.title || '',
+      category: formatPublicCategoryLabel(item.category || ''),
+      title: stripBracketedJargon(item.title || ''),
       description: item.description || '',
       design_scope: Array.isArray(item.design_scope) ? item.design_scope : [],
       where_to_use: Array.isArray(item.where_to_use) ? item.where_to_use : [],
       tech_specs: item.tech_specs && typeof item.tech_specs === 'object' ? item.tech_specs : {},
       customization: item.customization || '',
-      manufacturing_method: item.manufacturing_method || '',
+      manufacturing_method: formatPublicCategoryLabel(item.manufacturing_method || ''),
       image_url: liveImage,
       image_placeholder: liveImage
     };
@@ -784,6 +804,8 @@
     const fallbackProducts = Array.isArray(fallbackRes)
       ? fallbackRes.map((item) => ({
           ...item,
+          category: formatPublicCategoryLabel(item.category || ''),
+          title: stripBracketedJargon(item.title || ''),
           slug: item.slug || item.id,
           raw_id: item.id,
           image_url: '',
@@ -944,16 +966,13 @@
       };
 
       const items2D = showCnc2d
-        ? products.filter((item) => item.category === '2D CNC Router Works')
+        ? products.filter((item) => formatPublicCategoryLabel(item.category) === '2D CNC Router Works')
         : [];
       const items3D = showCnc3d
-        ? products.filter((item) => item.category === '3D CNC Router Works (Depth, Relief & Contours)')
+        ? products.filter((item) => formatPublicCategoryLabel(item.category) === '3D CNC Router Works')
         : [];
       const itemsPrinting = showPrinting
-        ? products.filter((item) => {
-            const cat = String(item.category || '').toLowerCase();
-            return cat === '3d printing (additive manufacturing)' || cat === '3d printing' || cat === 'precision 3d printing';
-          })
+        ? products.filter((item) => formatPublicCategoryLabel(item.category) === 'Precision 3D Printing')
         : [];
 
       requestAnimationFrame(() => {
@@ -1014,21 +1033,10 @@
       if (!product) return;
 
       // Update Document Title & Breadcrumbs
-      document.title = `${product.title} | Tridimensional Creation`;
+      const cleanTitle = stripBracketedJargon(product.title);
+      document.title = `${cleanTitle} | Tridimensional Creation`;
       const breadcrumbCat = document.getElementById('breadcrumb-category');
-      if (breadcrumbCat) breadcrumbCat.textContent = product.title;
-
-      const formatPublicCategoryLabel = (rawCat) => {
-        const str = String(rawCat || '').trim();
-        if (/additive/i.test(str) || str.toLowerCase() === '3d printing') {
-          return 'Precision 3D Printing';
-        }
-        return str;
-      };
-      const displayCategory = formatPublicCategoryLabel(product.category);
-
-      const categoryEyebrow = document.getElementById('product-category-eyebrow');
-      if (categoryEyebrow) categoryEyebrow.textContent = `${displayCategory} • Precision Production`;
+      if (breadcrumbCat) breadcrumbCat.textContent = cleanTitle;
 
       // Populate Visual & Title with safe live Supabase image + placeholder fallback
       const titleElem = document.getElementById('product-title');
@@ -1037,7 +1045,7 @@
       const placeholderElem = document.getElementById('product-image-placeholder');
       const methodBadge = document.getElementById('product-method-badge');
 
-      if (titleElem) titleElem.textContent = product.title;
+      if (titleElem) titleElem.textContent = cleanTitle;
       if (descElem) descElem.textContent = product.description;
 
       if (imgElem) {

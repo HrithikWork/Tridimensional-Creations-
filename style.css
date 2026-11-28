@@ -284,19 +284,6 @@ p:last-child {
   font-weight: 400;
 }
 
-.eyebrow {
-  display: inline-block;
-  font-family: 'Montserrat', sans-serif;
-  font-size: clamp(0.6875rem, 0.9vw, 0.75rem);
-  text-transform: uppercase;
-  letter-spacing: 1.35px;
-  line-height: 1.45;
-  color: var(--brand-accent);
-  font-weight: 700;
-  margin-bottom: var(--space-sm);
-  max-width: 100%;
-}
-
 /* --------------------------------------------------------------------------
    05. LAYOUT & FLUID CONTAINERS
    Centered max-width: 1320px with fluid side padding clamp(16px, 4vw, 48px)
@@ -1256,17 +1243,6 @@ input[type="date"]::-webkit-calendar-picker-indicator {
   margin-bottom: clamp(1.5rem, 3.5vw, 3rem);
   padding-bottom: var(--space-md);
   border-bottom: 1px solid var(--color-stone-border);
-}
-
-.category-eyebrow {
-  font-family: 'Montserrat', sans-serif;
-  font-size: var(--text-2xs);
-  font-weight: 600;
-  letter-spacing: 1.8px;
-  text-transform: uppercase;
-  color: var(--brand-primary);
-  display: block;
-  margin-bottom: var(--space-xs);
 }
 
 .category-title {
@@ -2545,11 +2521,6 @@ img.responsive-img,
 
 .foundation-header {
   margin-bottom: var(--space-md, 1.5rem);
-}
-
-.foundation-header .eyebrow {
-  margin-bottom: 0.5rem;
-  display: inline-block;
 }
 
 .foundation-title {

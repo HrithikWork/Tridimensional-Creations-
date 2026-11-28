@@ -76,7 +76,7 @@
   },
   {
     "id": "custom-3d-bas-relief-murals",
-    "category": "3D CNC Router Works (Depth, Relief & Contours)",
+    "category": "3D CNC Router Works",
     "title": "Custom 3D Bas-Relief Murals & Sculptural Panels",
     "description": "Bas-relief carving brings flat walls into dimensional life. Our 3D CNC routing machines sculpt continuous, varying depths into solid boards, creating elegant shadow lines, highly detailed textures, and architectural warmth.",
     "design_scope": [
@@ -100,7 +100,7 @@
   },
   {
     "id": "custom-parametric-walls-acoustic-waffles",
-    "category": "3D CNC Router Works (Depth, Relief & Contours)",
+    "category": "3D CNC Router Works",
     "title": "Custom Parametric Walls & Acoustic Waffle Structures",
     "description": "Parametric design uses algorithmic patterns to create flowing, undulating 3D surfaces. This is achieved by precision-cutting dozens of uniquely shaped 2D ribs that, when assembled on-site, form a continuous sculptural wave.",
     "design_scope": [
@@ -125,7 +125,7 @@
   },
   {
     "id": "custom-textured-fluted-wave-panels",
-    "category": "3D CNC Router Works (Depth, Relief & Contours)",
+    "category": "3D CNC Router Works",
     "title": "Custom Textured, Fluted & Wave Wall Panels",
     "description": "Architectural wall claddings engineered to transform flat interior drywall into premium textured surfaces. Our machines carve repeating geometric and organic patterns directly into the board's face to create continuous rhythm.",
     "design_scope": [
@@ -150,7 +150,7 @@
   },
   {
     "id": "custom-3d-printed-deity-sculptures",
-    "category": "3D Printing (Additive Manufacturing)",
+    "category": "Precision 3D Printing",
     "title": "Custom 3D Printed Deity Sculptures & Sacred Figurines",
     "description": "High-detail 3D printing of sacred icons and religious figurines. We use fine-resolution resin printing to capture delicate textures and intricate jewelry details that are nearly impossible to achieve with traditional clay casting.",
     "design_scope": [
@@ -176,7 +176,7 @@
   },
   {
     "id": "custom-3d-portrait-busts",
-    "category": "3D Printing (Additive Manufacturing)",
+    "category": "Precision 3D Printing",
     "title": "Custom 3D Portrait Busts & Lifelike Face Sculptures",
     "description": "Hyper-realistic 3D memorial busts and portrait sculptures engineered directly from standard 2D photographs. Our artists digitally sculpt the exact likeness before executing a flawless precision 3D print.",
     "design_scope": [
@@ -201,7 +201,7 @@
   },
   {
     "id": "complex-artistic-sculptures-miniatures",
-    "category": "3D Printing (Additive Manufacturing)",
+    "category": "Precision 3D Printing",
     "title": "Complex Artistic Sculptures & Character Miniatures",
     "description": "Precision 3D printing designed specifically for dynamic, expressive art pieces. This technology allows for extreme undercuts, hollow internal geometries, and floating elements that cannot be machined on a CNC router.",
     "design_scope": [
