@@ -87,20 +87,280 @@
   }
 
   /**
-   * Dedicated file uploader for customer uploads
+   * Formats byte sizes into readable labels (KB / MB)
+   */
+  function formatFileSize(bytes) {
+    const size = Number(bytes) || 0;
+    if (size < 1024) return `${size} B`;
+    if (size < 1024 * 1024) return `${(size / 1024).toFixed(1)} KB`;
+    return `${(size / (1024 * 1024)).toFixed(2)} MB`;
+  }
+
+  /**
+   * Sanitizes a filename for Supabase Storage object paths
+   */
+  function sanitizeUploadFileName(name) {
+    return String(name || 'upload')
+      .replace(/[^a-zA-Z0-9.-]/g, '_')
+      .toLowerCase();
+  }
+
+  /**
+   * Dedicated file uploader for customer uploads ('customer-uploads' bucket)
+   * Uses window.uploadFileToBucket when available, falling back to direct Supabase Storage REST upload.
    */
   async function uploadCustomerFile(file) {
-    if (!file) return null;
-    try {
-      if (window.uploadFileToBucket) {
-        return await window.uploadFileToBucket('customer-uploads', file);
-      }
-      const mod = await import('/supabaseClient.js');
-      return await mod.uploadFileToBucket('customer-uploads', file);
-    } catch (err) {
-      console.warn('File upload fallback:', err);
-      return null;
+    if (!file) {
+      return { success: false, publicUrl: null, originalName: null, error: 'No file selected.' };
     }
+
+    const bucketName = 'customer-uploads';
+    const maxBytes = 50 * 1024 * 1024;
+    if (file.size > maxBytes) {
+      return {
+        success: false,
+        publicUrl: null,
+        originalName: file.name,
+        error: 'File exceeds the 50 MB upload limit.'
+      };
+    }
+
+    let lastError = null;
+
+    if (typeof window !== 'undefined' && typeof window.uploadFileToBucket === 'function') {
+      try {
+        const res = await window.uploadFileToBucket(bucketName, file);
+        if (res?.success && res.publicUrl) {
+          return res;
+        }
+        lastError = res?.error || 'Bucket upload failed.';
+      } catch (err) {
+        lastError = err?.message || 'Bucket upload exception.';
+      }
+    }
+
+    // Direct Supabase Storage REST upload fallback (safe even if module script loads late or bundle paths differ)
+    try {
+      const { url, key } = getSupabaseRestConfig();
+      const cleanName = sanitizeUploadFileName(file.name);
+      const randomSuffix = Math.random().toString(36).slice(2, 7);
+      const uniqueFileName = `${Date.now()}-${randomSuffix}-${cleanName}`;
+      const encodedName = encodeURIComponent(uniqueFileName);
+      const contentType = file.type || 'application/octet-stream';
+
+      const response = await fetch(`${url}/storage/v1/object/${bucketName}/${encodedName}`, {
+        method: 'POST',
+        headers: {
+          apikey: key,
+          Authorization: `Bearer ${key}`,
+          'Content-Type': contentType,
+          'x-upsert': 'false',
+          'cache-control': '3600'
+        },
+        body: file
+      });
+
+      if (response.ok) {
+        const publicUrl = `${url}/storage/v1/object/public/${bucketName}/${encodedName}`;
+        return {
+          success: true,
+          fileName: uniqueFileName,
+          originalName: file.name,
+          publicUrl,
+          bucket: bucketName,
+          via: 'rest'
+        };
+      }
+
+      let restErr = `Storage HTTP ${response.status}`;
+      try {
+        const errJson = await response.json();
+        if (errJson && (errJson.message || errJson.error)) {
+          restErr = errJson.message || errJson.error;
+        }
+      } catch {
+        // Non-JSON response
+      }
+
+      return {
+        success: false,
+        publicUrl: null,
+        originalName: file.name,
+        error: restErr || lastError || 'Could not upload reference file.'
+      };
+    } catch (err) {
+      return {
+        success: false,
+        publicUrl: null,
+        originalName: file.name,
+        error: err?.message || lastError || 'Network error while uploading reference file.'
+      };
+    }
+  }
+
+  /**
+   * Reusable customer file upload box controller (contact.html & product.html)
+   * Supports click-to-browse, drag-and-drop, image thumbnail preview, Replace, and Clear.
+   */
+  function initCustomerFileUpload({ dropzoneId, inputId, labelId, previewId, defaultLabelText }) {
+    const dropzone = document.getElementById(dropzoneId);
+    const fileInput = document.getElementById(inputId);
+    const fileLabel = document.getElementById(labelId);
+    const previewBar = document.getElementById(previewId);
+
+    if (!fileInput || !fileLabel) {
+      return {
+        getSelectedFile: () => null,
+        clear: () => {}
+      };
+    }
+
+    const defaultText = defaultLabelText || 'Attach a Reference Photo, Sketch, or Design File';
+    const previewThumb = previewBar ? previewBar.querySelector('.customer-file-preview-thumb') : null;
+    const previewName = previewBar ? previewBar.querySelector('.customer-file-preview-name') : null;
+    const previewSize = previewBar ? previewBar.querySelector('.customer-file-preview-size') : null;
+    const replaceBtn = previewBar ? previewBar.querySelector('[data-file-action="replace"]') : null;
+    const clearBtn = previewBar ? previewBar.querySelector('[data-file-action="clear"]') : null;
+
+    let selectedFile = null;
+    let activeObjectUrl = null;
+
+    const uploadIconSvg = `
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+        <polyline points="17 8 12 3 7 8"></polyline>
+        <line x1="12" y1="3" x2="12" y2="15"></line>
+      </svg>
+    `;
+
+    const checkIconSvg = `
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <polyline points="20 6 9 17 4 12"></polyline>
+      </svg>
+    `;
+
+    function revokePreviewUrl() {
+      if (activeObjectUrl) {
+        try {
+          URL.revokeObjectURL(activeObjectUrl);
+        } catch {
+          // Ignore revoke failures
+        }
+        activeObjectUrl = null;
+      }
+    }
+
+    function renderState() {
+      if (!selectedFile) {
+        revokePreviewUrl();
+        fileLabel.innerHTML = `${uploadIconSvg}<span>${escapeHtmlText(defaultText)}</span>`;
+        if (previewBar) previewBar.style.display = 'none';
+        if (previewThumb) {
+          previewThumb.src = '';
+          previewThumb.style.display = 'none';
+        }
+        if (previewName) previewName.textContent = '';
+        if (previewSize) previewSize.textContent = '';
+        return;
+      }
+
+      fileLabel.innerHTML = `${checkIconSvg}<span>Selected: ${escapeHtmlText(selectedFile.name)}</span>`;
+
+      if (previewBar) {
+        previewBar.style.display = 'flex';
+        if (previewName) {
+          previewName.textContent = selectedFile.name;
+          previewName.title = selectedFile.name;
+        }
+        if (previewSize) {
+          previewSize.textContent = formatFileSize(selectedFile.size);
+        }
+
+        const isImage =
+          (selectedFile.type && selectedFile.type.startsWith('image/')) ||
+          /\.(jpe?g|png|webp|gif|bmp|avif|svg)$/i.test(selectedFile.name || '');
+
+        revokePreviewUrl();
+        if (previewThumb && isImage) {
+          activeObjectUrl = URL.createObjectURL(selectedFile);
+          previewThumb.src = activeObjectUrl;
+          previewThumb.style.display = 'block';
+        } else if (previewThumb) {
+          previewThumb.src = '';
+          previewThumb.style.display = 'none';
+        }
+      }
+    }
+
+    function setFile(file) {
+      selectedFile = file || null;
+      renderState();
+    }
+
+    function clear() {
+      selectedFile = null;
+      fileInput.value = '';
+      renderState();
+    }
+
+    fileInput.addEventListener('change', () => {
+      if (fileInput.files && fileInput.files.length > 0) {
+        setFile(fileInput.files[0]);
+      } else {
+        clear();
+      }
+    });
+
+    if (dropzone) {
+      dropzone.addEventListener('dragover', (event) => {
+        event.preventDefault();
+        dropzone.classList.add('dragover');
+      });
+
+      ['dragleave', 'dragend'].forEach((evtType) => {
+        dropzone.addEventListener(evtType, () => dropzone.classList.remove('dragover'));
+      });
+
+      dropzone.addEventListener('drop', (event) => {
+        event.preventDefault();
+        dropzone.classList.remove('dragover');
+        const droppedFile = event.dataTransfer?.files && event.dataTransfer.files[0];
+        if (droppedFile) {
+          try {
+            if (typeof DataTransfer !== 'undefined') {
+              const dt = new DataTransfer();
+              dt.items.add(droppedFile);
+              fileInput.files = dt.files;
+            }
+          } catch {
+            // Fallback to in-memory selectedFile reference
+          }
+          setFile(droppedFile);
+        }
+      });
+    }
+
+    if (replaceBtn) {
+      replaceBtn.addEventListener('click', (event) => {
+        event.preventDefault();
+        fileInput.value = '';
+        fileInput.click();
+      });
+    }
+
+    if (clearBtn) {
+      clearBtn.addEventListener('click', (event) => {
+        event.preventDefault();
+        clear();
+      });
+    }
+
+    renderState();
+
+    return {
+      getSelectedFile: () => selectedFile || (fileInput.files && fileInput.files[0]) || null,
+      clear
+    };
   }
 
   /**
@@ -322,12 +582,6 @@
             top: offsetPosition,
             behavior: 'smooth'
           });
-
-          // Close mobile navigation drawer if open
-          const navLinks = document.querySelector('.nav-links');
-          if (navLinks && navLinks.classList.contains('is-open')) {
-            navLinks.classList.remove('is-open');
-          }
         }
       });
     });
@@ -341,10 +595,10 @@
     const widthStr = requiredWidth ? String(requiredWidth).trim() : 'As per site schedule';
     const heightStr = requiredHeight ? String(requiredHeight).trim() : 'As per site schedule';
     const thkStr = requiredThickness ? String(requiredThickness).trim() : 'Standard substrate';
-    const cleanNotes = (notes || 'Please verify machine toolpath feasibility and lead time.').trim();
+    const cleanNotes = (notes || 'Please review project feasibility, material options, and lead time.').trim();
 
     const messageLines = [
-      `*TRIDIMENSIONAL CREATION — CUSTOM FABRICATION INQUIRY*`,
+      `*TRIDIMENSIONAL CREATION - CUSTOM FABRICATION INQUIRY*`,
       ``,
       `*Product / Element:* ${cleanProduct}`,
       `*Specified Dimensions:*`,
@@ -358,7 +612,7 @@
 
     if (fileUrl) {
       messageLines.push(``);
-      messageLines.push(`*Customer Reference / STL File:*`);
+      messageLines.push(`*Customer Reference File:*`);
       messageLines.push(`${fileUrl}`);
     }
 
@@ -424,18 +678,176 @@
   }
 
   /**
-   * 04. RESPONSIVE MOBILE NAVIGATION TOGGLE
+   * 04. RESPONSIVE MOBILE NAVIGATION TOGGLE (< 900px)
+   * Closes cleanly on nav link click, outside click, Escape key, or desktop resize.
    */
   function initMobileNav() {
+    const header = document.querySelector('.site-header');
     const toggleBtn = document.querySelector('.nav-toggle');
     const navLinks = document.querySelector('.nav-links');
 
-    if (toggleBtn && navLinks) {
-      toggleBtn.addEventListener('click', () => {
-        const isOpen = navLinks.classList.toggle('is-open');
-        toggleBtn.setAttribute('aria-expanded', String(isOpen));
-      });
+    if (!toggleBtn || !navLinks) return;
+
+    toggleBtn.setAttribute('aria-expanded', 'false');
+    if (navLinks.id) {
+      toggleBtn.setAttribute('aria-controls', navLinks.id);
     }
+
+    const closeNav = () => {
+      if (!navLinks.classList.contains('is-open')) return;
+      navLinks.classList.remove('is-open');
+      toggleBtn.classList.remove('is-open');
+      toggleBtn.setAttribute('aria-expanded', 'false');
+    };
+
+    toggleBtn.addEventListener('click', (event) => {
+      event.stopPropagation();
+      const isOpen = navLinks.classList.toggle('is-open');
+      toggleBtn.classList.toggle('is-open', isOpen);
+      toggleBtn.setAttribute('aria-expanded', String(isOpen));
+    });
+
+    navLinks.querySelectorAll('a, button').forEach((item) => {
+      item.addEventListener('click', closeNav);
+    });
+
+    document.addEventListener('click', (event) => {
+      if (!navLinks.classList.contains('is-open')) return;
+      const target = event.target;
+      if (header ? !header.contains(target) : (!navLinks.contains(target) && !toggleBtn.contains(target))) {
+        closeNav();
+      }
+    });
+
+    document.addEventListener('keydown', (event) => {
+      if (event.key === 'Escape' && navLinks.classList.contains('is-open')) {
+        closeNav();
+        toggleBtn.focus();
+      }
+    });
+
+    if (typeof window.matchMedia === 'function') {
+      const desktopQuery = window.matchMedia('(min-width: 900px)');
+      const handleDesktopChange = (e) => {
+        if (e.matches) closeNav();
+      };
+      if (typeof desktopQuery.addEventListener === 'function') {
+        desktopQuery.addEventListener('change', handleDesktopChange);
+      } else if (typeof desktopQuery.addListener === 'function') {
+        desktopQuery.addListener(handleDesktopChange);
+      }
+    }
+  }
+
+  /**
+   * Shared capability loader for catalog.html and product.html.
+   * Fetches live Supabase `catalog_capabilities` and merges cleanly with `/products.json`
+   * so both pages always resolve the exact same record and live Supabase `image_url`.
+   */
+  function normalizeCapabilityImageUrl(url) {
+    if (typeof url !== 'string') return '';
+    const trimmed = url.trim();
+    if (!trimmed || trimmed === 'null' || trimmed === 'undefined') return '';
+    return trimmed;
+  }
+
+  function mapSupabaseCapabilityRow(item) {
+    const slugKey = String(item.slug || item.id || '').trim();
+    const liveImage = normalizeCapabilityImageUrl(item.image_url);
+    return {
+      id: slugKey,
+      slug: slugKey,
+      raw_id: item.id !== undefined && item.id !== null ? String(item.id) : slugKey,
+      category: item.category || '',
+      title: item.title || '',
+      description: item.description || '',
+      design_scope: Array.isArray(item.design_scope) ? item.design_scope : [],
+      where_to_use: Array.isArray(item.where_to_use) ? item.where_to_use : [],
+      tech_specs: item.tech_specs && typeof item.tech_specs === 'object' ? item.tech_specs : {},
+      customization: item.customization || '',
+      manufacturing_method: item.manufacturing_method || '',
+      image_url: liveImage,
+      image_placeholder: liveImage
+    };
+  }
+
+  async function fetchCatalogCapabilitiesData() {
+    const [fallbackRes, catalogRes] = await Promise.all([
+      fetch('/products.json').then((r) => (r.ok ? r.json() : [])).catch(() => []),
+      queryTableWithFallback(
+        'catalog_capabilities',
+        (client) => client.from('catalog_capabilities').select('*').order('slug', { ascending: true }),
+        'select=*&order=slug.asc'
+      )
+    ]);
+
+    const fallbackProducts = Array.isArray(fallbackRes)
+      ? fallbackRes.map((item) => ({
+          ...item,
+          slug: item.slug || item.id,
+          raw_id: item.id,
+          image_url: '',
+          fallback_placeholder: normalizeCapabilityImageUrl(item.image_placeholder)
+        }))
+      : [];
+
+    let catalogRows = !catalogRes.error && Array.isArray(catalogRes.data) ? catalogRes.data : [];
+    if (catalogRes.error) {
+      const plainRes = await fetchSupabaseRest('catalog_capabilities', 'select=*');
+      if (!plainRes.error && Array.isArray(plainRes.data)) {
+        catalogRows = plainRes.data;
+      }
+    }
+
+    const supabaseProducts = catalogRows.map(mapSupabaseCapabilityRow);
+
+    if (supabaseProducts.length > 0 && fallbackProducts.length > 0) {
+      const supabaseByKey = new Map();
+      supabaseProducts.forEach((item) => {
+        if (item.slug) supabaseByKey.set(item.slug.toLowerCase(), item);
+        if (item.raw_id) supabaseByKey.set(item.raw_id.toLowerCase(), item);
+      });
+
+      const consumed = new Set();
+      const merged = fallbackProducts.map((item) => {
+        const key = String(item.id || '').toLowerCase();
+        const remote = supabaseByKey.get(key);
+        if (!remote) return item;
+        consumed.add(remote);
+        return {
+          ...item,
+          ...remote,
+          description: remote.description || item.description,
+          design_scope: remote.design_scope.length > 0 ? remote.design_scope : item.design_scope,
+          where_to_use: remote.where_to_use.length > 0 ? remote.where_to_use : item.where_to_use,
+          tech_specs: Object.keys(remote.tech_specs || {}).length > 0 ? remote.tech_specs : item.tech_specs,
+          customization: remote.customization || item.customization,
+          image_url: remote.image_url,
+          fallback_placeholder: item.fallback_placeholder,
+          image_placeholder: remote.image_url || item.fallback_placeholder
+        };
+      });
+
+      supabaseProducts.forEach((extraItem) => {
+        if (!consumed.has(extraItem)) {
+          merged.push({
+            ...extraItem,
+            fallback_placeholder: ''
+          });
+        }
+      });
+
+      return merged;
+    }
+
+    if (supabaseProducts.length > 0) {
+      return supabaseProducts.map((item) => ({
+        ...item,
+        fallback_placeholder: ''
+      }));
+    }
+
+    return fallbackProducts;
   }
 
   /**
@@ -443,67 +855,48 @@
    * Queries Supabase `catalog_capabilities` table with automatic fallback to /products.json.
    */
   async function loadCatalog() {
-    const catalogContainer = document.getElementById('catalog-grid-container');
     const grid2d = document.getElementById('cnc-2d-catalog-grid');
     const grid3d = document.getElementById('cnc-3d-catalog-grid');
     const gridPrinting = document.getElementById('printing-3d-catalog-grid');
     const hasSplitGrids = Boolean(grid2d || grid3d || gridPrinting);
 
-    if (!catalogContainer && !hasSplitGrids) return;
+    if (!hasSplitGrids) return;
+
+    const rawFilter = new URLSearchParams(window.location.search).get('filter') || '';
+    const normalizedFilter = rawFilter.trim().toLowerCase();
+    const activeFilter = normalizedFilter === 'cnc'
+      ? 'cnc'
+      : (normalizedFilter === '3d-printing' ? '3d-printing' : 'all');
+
+    const showCnc2d = activeFilter === 'all' || activeFilter === 'cnc';
+    const showCnc3d = activeFilter === 'all' || activeFilter === 'cnc';
+    const showPrinting = activeFilter === 'all' || activeFilter === '3d-printing';
+
+    const catalogSection = document.getElementById('catalog-section');
+    if (catalogSection) {
+      catalogSection.setAttribute('data-active-filter', activeFilter);
+    }
+
+    const section2d = document.querySelector('[data-catalog-section="2d-cnc"]');
+    const section3d = document.querySelector('[data-catalog-section="3d-cnc"]');
+    const sectionPrinting = document.querySelector('[data-catalog-section="3d-printing"]');
+    const dividerAfter2d = document.querySelector('[data-catalog-divider="after-2d-cnc"]');
+    const dividerAfter3d = document.querySelector('[data-catalog-divider="after-3d-cnc"]');
+
+    const setVisible = (el, visible) => {
+      if (!el) return;
+      el.hidden = !visible;
+      el.style.display = visible ? '' : 'none';
+    };
+
+    setVisible(section2d, showCnc2d);
+    setVisible(section3d, showCnc3d);
+    setVisible(sectionPrinting, showPrinting);
+    setVisible(dividerAfter2d, showCnc2d && showCnc3d);
+    setVisible(dividerAfter3d, (showCnc2d || showCnc3d) && showPrinting);
 
     try {
-      let products = [];
-      let fallbackProducts = [];
-      let supabaseProducts = [];
-
-      const [fallbackRes, catalogRes] = await Promise.all([
-        fetch('/products.json').then((r) => (r.ok ? r.json() : [])).catch(() => []),
-        queryTableWithFallback(
-          'catalog_capabilities',
-          (client) => client.from('catalog_capabilities').select('*').order('slug', { ascending: true }),
-          'select=*&order=slug.asc'
-        )
-      ]);
-
-      fallbackProducts = Array.isArray(fallbackRes) ? fallbackRes : [];
-
-      let catalogRows = !catalogRes.error && Array.isArray(catalogRes.data) ? catalogRes.data : [];
-      if (catalogRes.error) {
-        const plainRes = await fetchSupabaseRest('catalog_capabilities', 'select=*');
-        if (!plainRes.error && Array.isArray(plainRes.data)) {
-          catalogRows = plainRes.data;
-        }
-      }
-
-      if (catalogRows.length > 0) {
-        supabaseProducts = catalogRows.map((item) => ({
-          id: item.slug || item.id,
-          category: item.category,
-          title: item.title,
-          image_url: item.image_url,
-          image_placeholder: item.image_url || '/Images/cnc-leaf-petals-door-grill.svg'
-        }));
-      }
-
-      if (supabaseProducts.length > 0 && fallbackProducts.length > 0) {
-        const supabaseById = new Map(supabaseProducts.map((item) => [item.id, item]));
-        const merged = fallbackProducts.map((item) => {
-          const remote = supabaseById.get(item.id);
-          if (!remote) return item;
-          supabaseById.delete(item.id);
-          return {
-            ...item,
-            ...remote,
-            image_placeholder: remote.image_url || item.image_placeholder
-          };
-        });
-        supabaseById.forEach((extraItem) => merged.push(extraItem));
-        products = merged;
-      } else if (supabaseProducts.length > 0) {
-        products = supabaseProducts;
-      } else {
-        products = fallbackProducts;
-      }
+      const products = await fetchCatalogCapabilitiesData();
 
       const buildProductCard = (product) => {
         const cardAnchor = document.createElement('a');
@@ -511,87 +904,63 @@
         cardAnchor.className = 'product-card';
         cardAnchor.setAttribute('aria-label', product.title);
 
-        const imgSrc = product.image_url || product.image_placeholder || '/Images/cnc-leaf-petals-door-grill.svg';
+        const imgWrap = document.createElement('div');
+        imgWrap.className = 'product-card-image-wrap';
 
-        cardAnchor.innerHTML = `
-          <div class="product-card-image-wrap">
-            <img 
-              src="${imgSrc}" 
-              alt="${product.title}" 
-              class="product-card-image"
-              loading="lazy"
-              onerror="this.onerror=null; if(this.src.includes('cnc-leaf')) this.src='/Images/cnc-leaf-petals-door-grill.svg';"
-            />
-          </div>
-          <span class="product-card-title">${product.title}</span>
-        `;
+        const primarySrc = normalizeCapabilityImageUrl(product.image_url) || normalizeCapabilityImageUrl(product.image_placeholder);
+        const fallbackSrc = normalizeCapabilityImageUrl(product.fallback_placeholder);
 
+        if (primarySrc) {
+          const imgEl = document.createElement('img');
+          imgEl.src = primarySrc;
+          imgEl.alt = product.title || 'Studio Capability';
+          imgEl.className = 'product-card-image';
+          imgEl.loading = 'lazy';
+          imgEl.decoding = 'async';
+          imgEl.addEventListener('error', () => {
+            if (fallbackSrc && imgEl.getAttribute('src') !== fallbackSrc && !imgEl.dataset.fallbackTried) {
+              imgEl.dataset.fallbackTried = 'true';
+              imgEl.src = fallbackSrc;
+            } else {
+              imgEl.style.display = 'none';
+            }
+          });
+          imgWrap.appendChild(imgEl);
+        }
+
+        const titleSpan = document.createElement('span');
+        titleSpan.className = 'product-card-title';
+        titleSpan.textContent = product.title || '';
+
+        cardAnchor.appendChild(imgWrap);
+        cardAnchor.appendChild(titleSpan);
         return cardAnchor;
       };
 
-      if (hasSplitGrids) {
-        const renderCategoryGrid = (container, items) => {
-          if (!container) return;
-          container.innerHTML = '';
-          items.forEach((product) => container.appendChild(buildProductCard(product)));
-        };
+      const renderCategoryGrid = (container, items) => {
+        if (!container) return;
+        container.innerHTML = '';
+        items.forEach((product) => container.appendChild(buildProductCard(product)));
+      };
 
-        const items2D = products.filter((item) => item.category === '2D CNC Router Works');
-        const items3D = products.filter((item) => item.category === '3D CNC Router Works (Depth, Relief & Contours)');
-        const itemsPrinting = products.filter((item) => item.category === '3D Printing (Additive Manufacturing)');
+      const items2D = showCnc2d
+        ? products.filter((item) => item.category === '2D CNC Router Works')
+        : [];
+      const items3D = showCnc3d
+        ? products.filter((item) => item.category === '3D CNC Router Works (Depth, Relief & Contours)')
+        : [];
+      const itemsPrinting = showPrinting
+        ? products.filter((item) => {
+            const cat = String(item.category || '').toLowerCase();
+            return cat === '3d printing (additive manufacturing)' || cat === '3d printing' || cat === 'precision 3d printing';
+          })
+        : [];
 
-        requestAnimationFrame(() => {
-          renderCategoryGrid(grid2d, items2D);
-          renderCategoryGrid(grid3d, items3D);
-          renderCategoryGrid(gridPrinting, itemsPrinting);
-        });
-      }
-
-      if (catalogContainer) {
-        let currentFilter = 'all';
-
-        const renderCards = (filterCategory) => {
-          catalogContainer.innerHTML = '';
-
-          const filtered = filterCategory === 'all'
-            ? products
-            : products.filter((p) => p.category === filterCategory);
-
-          const countLabel = document.getElementById('catalog-count-label');
-          if (countLabel) {
-            countLabel.textContent = `Showing ${filtered.length} of ${products.length} Fabrication Capabilities`;
-          }
-
-          if (filtered.length === 0) {
-            catalogContainer.innerHTML = `
-              <div style="grid-column: 1 / -1; padding: 3rem; text-align: center; border: 1px solid var(--color-stone-border);">
-                <p>No capabilities found under the selected category.</p>
-              </div>
-            `;
-            return;
-          }
-
-          filtered.forEach((product) => {
-            catalogContainer.appendChild(buildProductCard(product));
-          });
-        };
-
-        // Initial render
-        renderCards('all');
-
-        // Bind category filter tabs
-        const filterButtons = document.querySelectorAll('.catalog-filter');
-        filterButtons.forEach((btn) => {
-          btn.addEventListener('click', function () {
-            filterButtons.forEach((b) => b.classList.remove('active'));
-            this.classList.add('active');
-
-            currentFilter = this.getAttribute('data-filter') || 'all';
-            renderCards(currentFilter);
-          });
-        });
-      }
-
+      requestAnimationFrame(() => {
+        renderCategoryGrid(grid2d, items2D);
+        renderCategoryGrid(grid3d, items3D);
+        renderCategoryGrid(gridPrinting, itemsPrinting);
+      });
     } catch (err) {
       console.error('Error loading catalog:', err);
     }
@@ -599,54 +968,47 @@
 
   /**
    * 06. PRODUCT DETAIL PARSING & FORM HANDLING (For product.html)
-   * Queries Supabase `catalog_capabilities` and connects `#custom-quote-form` to `customer_inquiries` table & `customer-uploads` bucket.
+   * Uses the same live Supabase `catalog_capabilities` lookup as `catalog.html`
+   * and connects `#custom-quote-form` to `customer_inquiries` table & `customer-uploads` bucket.
    */
   async function loadProductDetail() {
     const detailContainer = document.getElementById('product-detail-view');
     if (!detailContainer) return;
 
     const urlParams = new URLSearchParams(window.location.search);
-    const productId = urlParams.get('id') || 'cnc-jali-cutting-panels';
+    const productId = (urlParams.get('id') || 'cnc-jali-cutting-panels').trim();
 
     try {
-      let product = null;
-      const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(productId);
-      const encodedId = encodeURIComponent(productId);
-      const restFilter = isUuid
-        ? `select=*&or=(slug.eq.${encodedId},id.eq.${encodedId})&limit=1`
-        : `select=*&slug=eq.${encodedId}&limit=1`;
+      const allCapabilities = await fetchCatalogCapabilitiesData();
+      const targetKey = productId.toLowerCase();
+      let product =
+        allCapabilities.find(
+          (item) =>
+            String(item.slug || '').toLowerCase() === targetKey ||
+            String(item.id || '').toLowerCase() === targetKey ||
+            String(item.raw_id || '').toLowerCase() === targetKey
+        ) || null;
 
-      const { data: detailRows, error: detailError } = await queryTableWithFallback(
-        'catalog_capabilities',
-        (client) => {
-          const query = client.from('catalog_capabilities').select('*');
-          return (isUuid ? query.or(`slug.eq.${productId},id.eq.${productId}`) : query.eq('slug', productId)).limit(1);
-        },
-        restFilter
-      );
-
-      const data = !detailError && Array.isArray(detailRows) && detailRows.length > 0 ? detailRows[0] : null;
-      if (data) {
-        product = {
-          id: data.slug || data.id,
-          category: data.category,
-          title: data.title,
-          description: data.description,
-          design_scope: Array.isArray(data.design_scope) ? data.design_scope : [],
-          where_to_use: Array.isArray(data.where_to_use) ? data.where_to_use : [],
-          tech_specs: data.tech_specs || {},
-          customization: data.customization,
-          image_placeholder: data.image_url
-        };
+      // Direct single-record Supabase fallback in case the record was just added
+      if (!product && productId) {
+        const encodedId = encodeURIComponent(productId);
+        const { data: detailRows, error: detailError } = await queryTableWithFallback(
+          'catalog_capabilities',
+          (client) =>
+            client
+              .from('catalog_capabilities')
+              .select('*')
+              .or(`slug.eq.${productId},id.eq.${productId}`)
+              .limit(1),
+          `select=*&or=(slug.eq.${encodedId},id.eq.${encodedId})&limit=1`
+        );
+        if (!detailError && Array.isArray(detailRows) && detailRows.length > 0) {
+          product = mapSupabaseCapabilityRow(detailRows[0]);
+        }
       }
 
-      // Fallback to /products.json
-      if (!product) {
-        const response = await fetch('/products.json');
-        if (response.ok) {
-          const products = await response.json();
-          product = products.find((p) => p.id === productId) || products[0];
-        }
+      if (!product && allCapabilities.length > 0) {
+        product = allCapabilities[0];
       }
 
       if (!product) return;
@@ -656,23 +1018,71 @@
       const breadcrumbCat = document.getElementById('breadcrumb-category');
       if (breadcrumbCat) breadcrumbCat.textContent = product.title;
 
-      const categoryEyebrow = document.getElementById('product-category-eyebrow');
-      if (categoryEyebrow) categoryEyebrow.textContent = `${product.category} • Precision Production`;
+      const formatPublicCategoryLabel = (rawCat) => {
+        const str = String(rawCat || '').trim();
+        if (/additive/i.test(str) || str.toLowerCase() === '3d printing') {
+          return 'Precision 3D Printing';
+        }
+        return str;
+      };
+      const displayCategory = formatPublicCategoryLabel(product.category);
 
-      // Populate Visual & Title
+      const categoryEyebrow = document.getElementById('product-category-eyebrow');
+      if (categoryEyebrow) categoryEyebrow.textContent = `${displayCategory} • Precision Production`;
+
+      // Populate Visual & Title with safe live Supabase image + placeholder fallback
       const titleElem = document.getElementById('product-title');
       const descElem = document.getElementById('product-description');
       const imgElem = document.getElementById('product-main-image');
+      const placeholderElem = document.getElementById('product-image-placeholder');
       const methodBadge = document.getElementById('product-method-badge');
 
       if (titleElem) titleElem.textContent = product.title;
       if (descElem) descElem.textContent = product.description;
+
       if (imgElem) {
-        imgElem.src = product.image_placeholder || '/Images/cnc-leaf-petals-door-grill.svg';
-        imgElem.alt = product.title;
+        const showPlaceholder = () => {
+          imgElem.style.display = 'none';
+          imgElem.removeAttribute('src');
+          if (placeholderElem) placeholderElem.style.display = 'flex';
+        };
+
+        const showLoadedImage = () => {
+          if (imgElem.naturalWidth > 0) {
+            imgElem.style.display = 'block';
+            if (placeholderElem) placeholderElem.style.display = 'none';
+          } else {
+            showPlaceholder();
+          }
+        };
+
+        const primaryUrl = normalizeCapabilityImageUrl(product.image_url) || normalizeCapabilityImageUrl(product.image_placeholder);
+        const fallbackUrl = normalizeCapabilityImageUrl(product.fallback_placeholder);
+        let fallbackAttempted = false;
+
+        imgElem.alt = product.title || 'Studio Fabrication Capability';
+        imgElem.onload = showLoadedImage;
+        imgElem.onerror = () => {
+          if (fallbackUrl && !fallbackAttempted && imgElem.getAttribute('src') !== fallbackUrl) {
+            fallbackAttempted = true;
+            imgElem.src = fallbackUrl;
+          } else {
+            showPlaceholder();
+          }
+        };
+
+        if (primaryUrl) {
+          imgElem.src = primaryUrl;
+          if (imgElem.complete && imgElem.naturalWidth > 0) {
+            showLoadedImage();
+          }
+        } else {
+          showPlaceholder();
+        }
       }
+
       if (methodBadge) {
-        methodBadge.textContent = product.manufacturing_method || product.category;
+        methodBadge.textContent = formatPublicCategoryLabel(product.manufacturing_method || product.category);
       }
 
       // Populate Design Scope List
@@ -707,30 +1117,14 @@
         customElem.textContent = product.customization;
       }
 
-      // File upload visual feedback
-      const fileInput = document.getElementById('quote-file');
-      const fileLabel = document.getElementById('quote-file-label');
-      if (fileInput && fileLabel) {
-        fileInput.addEventListener('change', function () {
-          if (this.files && this.files.length > 0) {
-            fileLabel.innerHTML = `
-              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                <polyline points="20 6 9 17 4 12"></polyline>
-              </svg>
-              <span>Selected: ${this.files[0].name}</span>
-            `;
-          } else {
-            fileLabel.innerHTML = `
-              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-                <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
-                <polyline points="17 8 12 3 7 8"></polyline>
-                <line x1="12" y1="3" x2="12" y2="15"></line>
-              </svg>
-              <span>Attach Reference Photo or CAD File</span>
-            `;
-          }
-        });
-      }
+      // File upload visual feedback, preview, replace & clear controller
+      const quoteFileUpload = initCustomerFileUpload({
+        dropzoneId: 'quote-file-dropzone',
+        inputId: 'quote-file',
+        labelId: 'quote-file-label',
+        previewId: 'quote-file-preview',
+        defaultLabelText: 'Attach a Reference Photo, Sketch, or Design File'
+      });
 
       // Bind Custom Specification Quote Form with Storage Upload & Database Insertion
       const quoteForm = document.getElementById('custom-quote-form');
@@ -740,10 +1134,18 @@
 
           const submitBtn = quoteForm.querySelector('button[type="submit"]');
           const originalText = submitBtn ? submitBtn.textContent : 'Request Quote';
-          if (submitBtn) {
-            submitBtn.disabled = true;
-            submitBtn.textContent = 'Processing & Uploading...';
-          }
+          const feedback = document.getElementById('quote-feedback');
+
+          const showQuoteError = (title, message) => {
+            if (!feedback) return;
+            feedback.style.display = 'block';
+            feedback.style.backgroundColor = '#FDF2F2';
+            feedback.style.color = '#991B1B';
+            feedback.style.border = '1px solid #F5C2C7';
+            feedback.style.padding = '1rem';
+            feedback.style.borderRadius = '4px';
+            feedback.innerHTML = `<strong>${escapeHtmlText(title)}</strong><br />${escapeHtmlText(message)}`;
+          };
 
           const form = e.currentTarget || quoteForm;
           const quoteName = readFormField(form, 'quote-name', 'name');
@@ -755,17 +1157,39 @@
           const thkVal = readFormField(form, 'quote-thickness', 'thickness');
           const notesVal = readFormField(form, 'quote-notes', 'notes');
 
+          if (!phone && !email) {
+            showQuoteError(
+              'Missing Required Details',
+              'Please provide your Email Address or Phone / WhatsApp Number before submitting.'
+            );
+            return;
+          }
+
+          if (submitBtn) {
+            submitBtn.disabled = true;
+            submitBtn.textContent = 'Processing & Uploading...';
+          }
+
           let uploadedFileUrl = '';
           let uploadedFileName = '';
+          const attachedFile = quoteFileUpload.getSelectedFile();
 
-          // 1. Upload file to dedicated 'customer-uploads' bucket if attached
-          if ((phone || email) && fileInput && fileInput.files && fileInput.files[0]) {
-            const file = fileInput.files[0];
-            uploadedFileName = file.name;
-            const uploadResult = await uploadCustomerFile(file);
-            if (uploadResult?.publicUrl) {
-              uploadedFileUrl = uploadResult.publicUrl;
+          // 1. Upload file to dedicated 'customer-uploads' bucket only if a file is attached
+          if (attachedFile) {
+            const uploadResult = await uploadCustomerFile(attachedFile);
+            if (!uploadResult?.success || !uploadResult.publicUrl) {
+              showQuoteError(
+                'File Upload Failed',
+                `Could not upload "${attachedFile.name}" (${uploadResult?.error || 'storage error'}). Please try again or click Remove to submit without an attachment.`
+              );
+              if (submitBtn) {
+                submitBtn.disabled = false;
+                submitBtn.textContent = originalText;
+              }
+              return;
             }
+            uploadedFileUrl = uploadResult.publicUrl;
+            uploadedFileName = uploadResult.originalName || attachedFile.name;
           }
 
           // 2. Insert a fresh row into customer_inquiries (strictly mapped to live schema columns)
@@ -786,23 +1210,14 @@
           };
 
           const insertResult = await insertCustomerInquiry(inquiryPayload);
-          const feedback = document.getElementById('quote-feedback');
 
           if (!insertResult || !insertResult.ok || !insertResult.row) {
-            if (feedback) {
-              feedback.style.display = 'block';
-              feedback.style.backgroundColor = '#FDF2F2';
-              feedback.style.color = '#991B1B';
-              feedback.style.border = '1px solid #F5C2C7';
-              feedback.style.padding = '1rem';
-              feedback.style.borderRadius = '4px';
-              feedback.innerHTML = insertResult?.validationError
-                ? `<strong>Missing Required Details</strong><br />${escapeHtmlText(insertResult.error)}`
-                : `
-                  <strong>Could not submit inquiry.</strong><br />
-                  We were unable to save your request to our studio database${insertResult?.error ? ` (${escapeHtmlText(insertResult.error)})` : ''}. Please try again in a moment.
-                `;
-            }
+            showQuoteError(
+              insertResult?.validationError ? 'Missing Required Details' : 'Could not submit inquiry.',
+              insertResult?.validationError
+                ? insertResult.error
+                : `We were unable to save your request to our studio database${insertResult?.error ? ` (${insertResult.error})` : ''}. Please try again in a moment.`
+            );
 
             if (submitBtn) {
               submitBtn.disabled = false;
@@ -825,22 +1240,13 @@
             feedback.style.borderRadius = '4px';
             feedback.innerHTML = `
               <strong>Project specifications captured &amp; stored!</strong><br />
-              ${uploadedFileUrl ? `Reference file uploaded to studio cloud.<br />` : ''}
+              ${uploadedFileUrl ? `Reference file (${escapeHtmlText(uploadedFileName)}) uploaded to studio cloud.<br />` : ''}
               Routing to Tridimensional Creation's Guwahati studio desk on WhatsApp. Our 3D sculpting artists will review your specifications within 24 hours.
             `;
           }
 
           quoteForm.reset();
-          if (fileLabel) {
-            fileLabel.innerHTML = `
-              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-                <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
-                <polyline points="17 8 12 3 7 8"></polyline>
-                <line x1="12" y1="3" x2="12" y2="15"></line>
-              </svg>
-              <span>Attach Reference Photo or CAD File</span>
-            `;
-          }
+          quoteFileUpload.clear();
 
           if (submitBtn) {
             submitBtn.disabled = false;
@@ -860,25 +1266,31 @@
     const contactForm = document.getElementById('studio-inquiry-form');
     if (!contactForm) return;
 
-    const contactFileInput = document.getElementById('contact-file');
-    const contactFileLabel = document.getElementById('contact-file-label');
-    if (contactFileInput && contactFileLabel) {
-      contactFileInput.addEventListener('change', function () {
-        if (this.files && this.files.length > 0) {
-          contactFileLabel.innerHTML = `<span>Selected: ${this.files[0].name}</span>`;
-        }
-      });
-    }
+    const contactFileUpload = initCustomerFileUpload({
+      dropzoneId: 'contact-file-dropzone',
+      inputId: 'contact-file',
+      labelId: 'contact-file-label',
+      previewId: 'contact-file-preview',
+      defaultLabelText: 'Attach a Reference Photo, Sketch, or Design File'
+    });
 
     contactForm.addEventListener('submit', async function (e) {
       e.preventDefault();
 
       const submitBtn = contactForm.querySelector('button[type="submit"]');
       const originalBtnText = submitBtn ? submitBtn.textContent : 'Submit';
-      if (submitBtn) {
-        submitBtn.disabled = true;
-        submitBtn.textContent = 'Uploading & Logging...';
-      }
+      const feedback = document.getElementById('contact-feedback');
+
+      const showContactError = (title, message) => {
+        if (!feedback) return;
+        feedback.style.display = 'block';
+        feedback.style.backgroundColor = '#FDF2F2';
+        feedback.style.color = '#991B1B';
+        feedback.style.border = '1px solid #F5C2C7';
+        feedback.style.padding = '1rem';
+        feedback.style.marginTop = '1rem';
+        feedback.innerHTML = `<strong>${escapeHtmlText(title)}</strong><br />${escapeHtmlText(message)}`;
+      };
 
       const form = e.currentTarget || contactForm;
       const name = readFormField(form, 'contact-name', 'name');
@@ -891,17 +1303,44 @@
       const heightVal = readFormField(form, 'contact-height', 'height');
       const thkVal = readFormField(form, 'contact-thickness', 'thickness');
 
+      // Validate required fields before uploading any attachment so no orphan file is stored
+      const missingFields = [];
+      if (!name) missingFields.push('Full Name / Company Name');
+      if (!phone && !email) missingFields.push('WhatsApp Number or Email Address');
+      if (!brief) missingFields.push('Project Brief');
+      if (missingFields.length > 0) {
+        showContactError(
+          'Missing Required Details',
+          `Please fill in the required fields before submitting: ${missingFields.join(', ')}.`
+        );
+        return;
+      }
+
+      if (submitBtn) {
+        submitBtn.disabled = true;
+        submitBtn.textContent = 'Uploading & Logging...';
+      }
+
       let uploadedFileUrl = '';
       let uploadedFileName = '';
+      const attachedFile = contactFileUpload.getSelectedFile();
 
-      // Upload file to dedicated 'customer-uploads' bucket only when required contact fields are present
-      if (name && (phone || email) && brief && contactFileInput && contactFileInput.files && contactFileInput.files[0]) {
-        const file = contactFileInput.files[0];
-        uploadedFileName = file.name;
-        const uploadResult = await uploadCustomerFile(file);
-        if (uploadResult?.publicUrl) {
-          uploadedFileUrl = uploadResult.publicUrl;
+      // Upload file to dedicated 'customer-uploads' bucket only if a file is attached
+      if (attachedFile) {
+        const uploadResult = await uploadCustomerFile(attachedFile);
+        if (!uploadResult?.success || !uploadResult.publicUrl) {
+          showContactError(
+            'File Upload Failed',
+            `Could not upload "${attachedFile.name}" (${uploadResult?.error || 'storage error'}). Please try again or click Remove to submit without an attachment.`
+          );
+          if (submitBtn) {
+            submitBtn.disabled = false;
+            submitBtn.textContent = originalBtnText;
+          }
+          return;
         }
+        uploadedFileUrl = uploadResult.publicUrl;
+        uploadedFileName = uploadResult.originalName || attachedFile.name;
       }
 
       const inquiryPayload = {
@@ -921,23 +1360,14 @@
       };
 
       const insertResult = await insertCustomerInquiry(inquiryPayload);
-      const feedback = document.getElementById('contact-feedback');
 
       if (!insertResult || !insertResult.ok || !insertResult.row) {
-        if (feedback) {
-          feedback.style.display = 'block';
-          feedback.style.backgroundColor = '#FDF2F2';
-          feedback.style.color = '#991B1B';
-          feedback.style.border = '1px solid #F5C2C7';
-          feedback.style.padding = '1rem';
-          feedback.style.marginTop = '1rem';
-          feedback.innerHTML = insertResult?.validationError
-            ? `<strong>Missing Required Details</strong><br />${escapeHtmlText(insertResult.error)}`
-            : `
-              <strong>Submission Failed</strong><br />
-              We could not save your inquiry to our studio database${insertResult?.error ? ` (${escapeHtmlText(insertResult.error)})` : ''}. Please check your details and try again.
-            `;
-        }
+        showContactError(
+          insertResult?.validationError ? 'Missing Required Details' : 'Submission Failed',
+          insertResult?.validationError
+            ? insertResult.error
+            : `We could not save your inquiry to our studio database${insertResult?.error ? ` (${insertResult.error})` : ''}. Please check your details and try again.`
+        );
 
         if (submitBtn) {
           submitBtn.disabled = false;
@@ -974,14 +1404,13 @@
         feedback.style.marginTop = '1rem';
         feedback.innerHTML = `
           <strong>Inquiry Received!</strong><br />
+          ${uploadedFileUrl ? `Reference file (${escapeHtmlText(uploadedFileName)}) uploaded to studio cloud.<br />` : ''}
           Thank you, ${escapeHtmlText(name)}. Your project request has been logged in our studio database. Our engineering and digital sculpting team will review your specifications within 24 hours.
         `;
       }
 
       contactForm.reset();
-      if (contactFileLabel) {
-        contactFileLabel.innerHTML = `<span>Attach Reference Photo, Sketch or 3D File (STL/OBJ/CAD)</span>`;
-      }
+      contactFileUpload.clear();
 
       if (submitBtn) {
         submitBtn.disabled = false;
@@ -1022,13 +1451,6 @@
       img.alt = isDuplicate ? '' : (item.title || 'Tridimensional Creations Portfolio');
       img.loading = 'eager';
       img.decoding = 'async';
-      img.height = 260;
-      img.style.display = 'block';
-      img.style.height = '260px';
-      img.style.width = 'auto';
-      img.style.objectFit = 'cover';
-      img.style.transform = 'translateZ(0)';
-      img.style.backfaceVisibility = 'hidden';
 
       img.onerror = () => {
         img.onerror = null;

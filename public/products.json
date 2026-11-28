@@ -21,19 +21,19 @@
       "materials": "HDHMR, WPC, MDF, Plywood, Acrylic, Corian",
       "finishes": "Raw machine-cut, PU white sealer/primer-coated, or premium factory Duco finish"
     },
-    "customization": "Made to your exact wall or frame measurements. Share an image reference, rough sketch, or CAD file to begin.",
+    "customization": "Made to your exact wall or frame measurements. Share a reference photo, rough sketch, or design drawing to begin.",
     "image_placeholder": "/Images/cnc-leaf-petals-door-grill.svg"
   },
   {
     "id": "custom-v-carved-signage",
     "category": "2D CNC Router Works",
     "title": "Custom V-Carved Signage & Precision Engraving",
-    "description": "V-carving utilizes specialized angled router bits to cut varying depths into solid panels, producing crisp, three-dimensional lettering and sharp vector graphics. This technique delivers high-contrast, premium branding that flat, traditional printing cannot replicate.",
+    "description": "V-carving uses angled carving bits to cut varying depths into solid panels, producing crisp, three-dimensional lettering and sharp graphic artwork. This technique delivers high-contrast, premium branding that flat printing cannot replicate.",
     "design_scope": [
       "Corporate logos and embossed brand crests",
       "Traditional serif and modern sans-serif typography",
       "Monogram and heraldic crests",
-      "Intricate vector linework and botanical illustrations"
+      "Intricate fine linework and botanical illustrations"
     ],
     "where_to_use": [
       "Corporate office reception backdrops and branding walls",
@@ -46,7 +46,7 @@
       "materials": "MDF, HDHMR, Hardwoods, Corian, Acrylic",
       "finishes": "Raw machine-cut, PU white sealer, Duco finish, or clear-coated natural wood"
     },
-    "customization": "Made to your exact wall or frame measurements. Share an image reference, rough sketch, or CAD file to begin.",
+    "customization": "Made to your exact wall or frame measurements. Share a reference photo, rough sketch, or design drawing to begin.",
     "image_placeholder": "/Images/custom-v-carved-signage.svg"
   },
   {
@@ -71,7 +71,7 @@
       "materials": "HDHMR, WPC, Plywood, MDF, Acrylic, Corian",
       "finishes": "Raw machine-cut, PU white primer-coated, or factory Duco finish"
     },
-    "customization": "Made to your exact wall or frame measurements. Share an image reference, rough sketch, or CAD file to begin.",
+    "customization": "Made to your exact wall or frame measurements. Share a reference photo, rough sketch, or design drawing to begin.",
     "image_placeholder": "/Images/precision-profile-cutting-inlays.svg"
   },
   {
@@ -95,7 +95,7 @@
       "materials": "HDHMR, Teak, Mahogany, Solid Wood, WPC",
       "finishes": "Raw machine-cut, PU white primer-coated, or clear-coated natural wood"
     },
-    "customization": "Cut to fit your exact wall elevations. Upload reference photos, site elevation drawings, or CAD files to develop the artwork.",
+    "customization": "Cut to fit your exact wall measurements. Upload reference photos, room sketches, or wall drawings to develop the artwork.",
     "image_placeholder": "/Images/custom-3d-bas-relief-murals.svg"
   },
   {
@@ -152,7 +152,7 @@
     "id": "custom-3d-printed-deity-sculptures",
     "category": "3D Printing (Additive Manufacturing)",
     "title": "Custom 3D Printed Deity Sculptures & Sacred Figurines",
-    "description": "High-fidelity additive manufacturing of sacred icons and religious figurines. We utilize ultra-high-detail resin printing to capture micro-textures and complex jewelry details that are practically impossible to achieve with traditional clay casting.",
+    "description": "High-detail 3D printing of sacred icons and religious figurines. We use fine-resolution resin printing to capture delicate textures and intricate jewelry details that are nearly impossible to achieve with traditional clay casting.",
     "design_scope": [
       "Lord Ganesha",
       "Radha Krishna",

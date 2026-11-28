@@ -39,7 +39,7 @@
           <a href="contact.html" class="btn btn-solid btn-sm nav-cta-btn">Book Studio Visit</a>
         </nav>
 
-        <button class="nav-toggle" id="nav-toggle-btn" aria-label="Toggle Navigation Menu">
+        <button class="nav-toggle" id="nav-toggle-btn" type="button" aria-label="Toggle Navigation Menu" aria-expanded="false" aria-controls="primary-nav">
           <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="square">
             <line x1="3" y1="6" x2="21" y2="6"></line>
             <line x1="3" y1="12" x2="21" y2="12"></line>
@@ -61,7 +61,7 @@
               If You Can Imagine It, We Can Build It.
             </h1>
             <p class="text-lead" style="max-width: 820px; margin-bottom: var(--space-lg);">
-              From a single reference photo to a stunning physical reality. We use advanced digital sculpting (ZBrush, Maya, Blender) and precision manufacturing (CNC & 3D Printing) to create custom furniture, wall art, branding, and decor for homeowners, creators, and businesses.
+              From a single reference photo or sketch to a finished physical piece. We combine detailed digital sculpting with precision CNC carving and 3D printing to create custom furniture, wall art, branding, and decor for homeowners, creators, and businesses.
             </p>
             <div class="btn-group">
               <a href="contact.html" class="btn btn-solid">Turn a Photo into a Product</a>
@@ -144,7 +144,6 @@
             <div class="funnel-column">
               <div>
                 <div class="funnel-header">
-                  <span class="funnel-tag">Method 01 • Subtractive</span>
                   <h3 class="funnel-title">CNC Routing & Relief Carving</h3>
                 </div>
                 <p class="funnel-desc">
@@ -152,7 +151,7 @@
                 </p>
               </div>
               <div class="funnel-footer">
-                <a href="catalog.html#cnc-routing" class="btn btn-ghost btn-sm">Browse CNC Capabilities &rarr;</a>
+                <a href="catalog.html?filter=cnc" class="btn btn-ghost btn-sm">Browse CNC Capabilities &rarr;</a>
               </div>
             </div>
 
@@ -160,7 +159,6 @@
             <div class="funnel-column">
               <div>
                 <div class="funnel-header">
-                  <span class="funnel-tag">Method 02 • Additive</span>
                   <h3 class="funnel-title">Precision 3D Printing</h3>
                 </div>
                 <p class="funnel-desc">
@@ -168,7 +166,7 @@
                 </p>
               </div>
               <div class="funnel-footer">
-                <a href="catalog.html#3d-printing" class="btn btn-ghost btn-sm">Browse 3D Print Capabilities &rarr;</a>
+                <a href="catalog.html?filter=3d-printing" class="btn btn-ghost btn-sm">Browse 3D Print Capabilities &rarr;</a>
               </div>
             </div>
           </div>
@@ -176,7 +174,7 @@
       </section>
 
       <!-- ====================================================================
-           03. THE VALUE PROPOSITION & TECHNICAL SOFTWARE PIPELINE
+           03. THE VALUE PROPOSITION & STUDIO CRAFT PROCESS
            ==================================================================== -->
       <section class="section" style="background-color: #F0EEE9; border-top: 1px solid var(--color-stone-border); border-bottom: 1px solid var(--color-stone-border);">
         <div class="container">
@@ -189,61 +187,61 @@
             </div>
             <div>
               <p class="text-lead" style="margin-bottom: var(--space-sm);">
-                Every project begins as a highly detailed digital clay model sculpted in ZBrush, Maya, or Blender.
+                Every project begins as a carefully crafted digital sculpture shaped around your idea.
               </p>
               <p>
-                Unlike standard workshops that rely on rigid pre-made templates, our digital artists sculpt organic depth, micro-textures, and fine artistic nuances on screen first. Once visually perfect and approved by you, we translate the digital model into precise machine code for our CNC routers and 3D printers, ensuring your original vision comes to life with zero creative loss.
+                Unlike standard workshops that rely on rigid pre-made templates, our artists sculpt organic depth, fine textures, and subtle contours on screen first. Once the preview looks right and you approve every detail, we bring it to life on our CNC routers and 3D printers so your original vision is preserved from start to finish.
               </p>
             </div>
           </div>
 
-          <!-- Technical Toolkit: 4-Software Pipeline Breakdown -->
-          <div style="background-color: var(--bg-card); border: 1px solid var(--color-stone-border); padding: var(--space-xl); border-radius: 4px; box-shadow: 0 4px 20px rgba(107, 19, 38, 0.04);">
+          <!-- Studio Craft Process: 3 Customer-Focused Stages -->
+          <div class="studio-process-card">
             <div style="margin-bottom: var(--space-md);">
-              <span class="eyebrow" style="color: #6B1326; margin-bottom: 4px;">Proprietary Digital Pipeline</span>
-              <h3 style="font-family: var(--font-serif); font-size: 1.5rem; margin-bottom: 6px;">Complete Software Pipeline & Technical Toolkit</h3>
+              <span class="eyebrow" style="color: #6B1326; margin-bottom: 4px;">How Our Studio Works</span>
+              <h3 style="font-family: var(--font-serif); margin-bottom: 6px;">From Your Reference to Finished Piece</h3>
               <p style="font-size: var(--text-xs); color: var(--color-charcoal-light); margin: 0; max-width: 720px;">
-                Our studio utilizes four industry-standard CAD/CAM and digital sculpting programs to ensure seamless translation from reference photo to physical fabrication.
+                Every commission moves through three focused stages in our Guwahati studio, turning your photo, sketch, or room measurement into a finished physical creation.
               </p>
             </div>
 
-            <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: var(--space-md);">
-              <!-- 01: ZBrush & Maya -->
-              <div style="background-color: var(--bg-subtle); border: 1px solid var(--color-stone-border); padding: var(--space-md); border-radius: 4px;">
-                <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: var(--space-xs);">
-                  <span style="font-size: var(--text-2xs); font-weight: 700; text-transform: uppercase; letter-spacing: 1px; color: #6B1326;">Pipeline 01</span>
-                  <span style="font-size: var(--text-2xs); font-family: 'Montserrat', sans-serif; font-weight: 600; background-color: rgba(107, 19, 38, 0.08); color: #6B1326; padding: 2px 8px; border-radius: 2px;">Additive 3D</span>
+            <div class="studio-stages-grid">
+              <!-- 01: Digital Sculpting & Preview -->
+              <div class="studio-stage-card">
+                <div style="display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; flex-wrap: wrap; margin-bottom: var(--space-xs);">
+                  <span style="font-size: var(--text-2xs); font-weight: 700; text-transform: uppercase; letter-spacing: 1px; color: #6B1326;">Stage 01</span>
+                  <span style="font-size: var(--text-2xs); font-family: 'Montserrat', sans-serif; font-weight: 600; background-color: rgba(107, 19, 38, 0.08); color: #6B1326; padding: 2px 8px; border-radius: 2px;">3D Sculpting</span>
                 </div>
-                <h4 style="font-family: var(--font-serif); font-size: 1.15rem; margin-bottom: 6px;">Digital Sculpting & 3D Modeling</h4>
-                <p style="font-size: var(--text-xs); font-weight: 600; color: #6B1326; margin-bottom: 6px;">ZBrush and Maya</p>
+                <h4 style="font-family: var(--font-serif); font-size: 1.15rem; margin-bottom: 6px;">Digital Sculpting & Preview</h4>
+                <p style="font-size: var(--text-xs); font-weight: 600; color: #6B1326; margin-bottom: 6px;">Shaped From Your Reference</p>
                 <p style="font-size: var(--text-xs); line-height: 1.6; color: var(--color-charcoal-light); margin: 0;">
-                  Used for crafting custom resin figurines, portraits, and complex organic forms for 3D printing.
+                  We turn your photos, sketches, or ideas into lifelike digital previews for custom resin figurines, portraits, and organic sculptural art before production begins.
                 </p>
               </div>
 
-              <!-- 02: CorelDRAW -->
-              <div style="background-color: var(--bg-subtle); border: 1px solid var(--color-stone-border); padding: var(--space-md); border-radius: 4px;">
-                <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: var(--space-xs);">
-                  <span style="font-size: var(--text-2xs); font-weight: 700; text-transform: uppercase; letter-spacing: 1px; color: #6B1326;">Pipeline 02</span>
-                  <span style="font-size: var(--text-2xs); font-family: 'Montserrat', sans-serif; font-weight: 600; background-color: rgba(107, 19, 38, 0.08); color: #6B1326; padding: 2px 8px; border-radius: 2px;">Vector 2D</span>
+              <!-- 02: Surface & Layout Planning -->
+              <div class="studio-stage-card">
+                <div style="display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; flex-wrap: wrap; margin-bottom: var(--space-xs);">
+                  <span style="font-size: var(--text-2xs); font-weight: 700; text-transform: uppercase; letter-spacing: 1px; color: #6B1326;">Stage 02</span>
+                  <span style="font-size: var(--text-2xs); font-family: 'Montserrat', sans-serif; font-weight: 600; background-color: rgba(107, 19, 38, 0.08); color: #6B1326; padding: 2px 8px; border-radius: 2px;">Surface Planning</span>
                 </div>
-                <h4 style="font-family: var(--font-serif); font-size: 1.15rem; margin-bottom: 6px;">Vector Drafting & Layout</h4>
-                <p style="font-size: var(--text-xs); font-weight: 600; color: #6B1326; margin-bottom: 6px;">CorelDRAW</p>
+                <h4 style="font-family: var(--font-serif); font-size: 1.15rem; margin-bottom: 6px;">Pattern & Layout Planning</h4>
+                <p style="font-size: var(--text-xs); font-weight: 600; color: #6B1326; margin-bottom: 6px;">Tailored to Your Measurements</p>
                 <p style="font-size: var(--text-xs); line-height: 1.6; color: var(--color-charcoal-light); margin: 0;">
-                  Used for precision 2D Jali patterns, architectural layouts, and establishing exact cut boundaries.
+                  We carefully plan 2D jali patterns, signage proportions, and panel layouts to match your exact wall, door, and furniture measurements.
                 </p>
               </div>
 
-              <!-- 03: ArtCAM -->
-              <div style="background-color: var(--bg-subtle); border: 1px solid var(--color-stone-border); padding: var(--space-md); border-radius: 4px;">
-                <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: var(--space-xs);">
-                  <span style="font-size: var(--text-2xs); font-weight: 700; text-transform: uppercase; letter-spacing: 1px; color: #6B1326;">Pipeline 03</span>
-                  <span style="font-size: var(--text-2xs); font-family: 'Montserrat', sans-serif; font-weight: 600; background-color: rgba(107, 19, 38, 0.08); color: #6B1326; padding: 2px 8px; border-radius: 2px;">CAM Machining</span>
+              <!-- 03: Studio Fabrication & Hand Finishing -->
+              <div class="studio-stage-card">
+                <div style="display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; flex-wrap: wrap; margin-bottom: var(--space-xs);">
+                  <span style="font-size: var(--text-2xs); font-weight: 700; text-transform: uppercase; letter-spacing: 1px; color: #6B1326;">Stage 03</span>
+                  <span style="font-size: var(--text-2xs); font-family: 'Montserrat', sans-serif; font-weight: 600; background-color: rgba(107, 19, 38, 0.08); color: #6B1326; padding: 2px 8px; border-radius: 2px;">Studio Craft</span>
                 </div>
-                <h4 style="font-family: var(--font-serif); font-size: 1.15rem; margin-bottom: 6px;">CAM & Relief Generation</h4>
-                <p style="font-size: var(--text-xs); font-weight: 600; color: #6B1326; margin-bottom: 6px;">ArtCAM</p>
+                <h4 style="font-family: var(--font-serif); font-size: 1.15rem; margin-bottom: 6px;">Carving, Printing & Finishing</h4>
+                <p style="font-size: var(--text-xs); font-weight: 600; color: #6B1326; margin-bottom: 6px;">Fabricated & Hand Finished</p>
                 <p style="font-size: var(--text-xs); line-height: 1.6; color: var(--color-charcoal-light); margin: 0;">
-                  Used for converting 3D murals into precise G-code and managing multi-axis CNC routing on HDHMR and solid woods.
+                  Our studio carves multi-depth reliefs in HDHMR and solid hardwoods, prints intricate resin details, and hand-finishes every piece before quality inspection and delivery.
                 </p>
               </div>
             </div>
@@ -421,27 +419,27 @@
             <!-- Step 2 -->
             <div class="workflow-step">
               <span class="step-number">02</span>
-              <h3 class="step-title">Digital Sculpting & CAM Pipeline</h3>
+              <h3 class="step-title">Digital Sculpting & Preview</h3>
               <p class="step-desc">
-                We sculpt in ZBrush & Maya, draft in CorelDRAW, or generate G-code in ArtCAM. You review and approve the detailed 3D digital model before machining begins.
+                Our studio artists sculpt your piece in 3D and plan every surface detail around your measurements. You review and approve the visual preview before production begins.
               </p>
             </div>
 
             <!-- Step 3 -->
             <div class="workflow-step">
               <span class="step-number">03</span>
-              <h3 class="step-title">Precision Manufacturing</h3>
+              <h3 class="step-title">Studio Fabrication</h3>
               <p class="step-desc">
-                CNC routing or 3D printing begins on our studio floor, translating digital coordinates into high-precision cuts and fine resin/fibre layers.
+                CNC carving or 3D printing begins on our studio floor, shaping your approved design with clean cuts in wood and boards or finely detailed resin and fibre layers.
               </p>
             </div>
 
             <!-- Step 4 -->
             <div class="workflow-step">
               <span class="step-number">04</span>
-              <h3 class="step-title">Final Production</h3>
+              <h3 class="step-title">Hand Finishing & Delivery</h3>
               <p class="step-desc">
-                Delivered ready to install. Post-processed, sanded, primed, or custom finished according to your aesthetic requirements.
+                Delivered ready to install. Carefully hand-sanded, primed, or custom finished, followed by a thorough quality check before handover.
               </p>
             </div>
           </div>
@@ -457,7 +455,7 @@
             <span class="eyebrow">Material Selection</span>
             <h2 style="margin-bottom: var(--space-xs);">Engineered for Every Material.</h2>
             <p style="font-size: var(--text-sm);">
-              We adapt our toolpaths, feed rates, bit profiles, and printing methods to suit the exact aesthetic and structural needs of your project.
+              We adapt our carving techniques, finishing methods, and 3D printing materials to suit the exact look, texture, and durability your project requires.
             </p>
           </div>
         </div>
@@ -474,9 +472,9 @@
       <!-- ====================================================================
            07. FINAL CALL TO ACTION SECTION
            ==================================================================== -->
-      <section class="section" style="padding-top: var(--space-3xl); padding-bottom: var(--space-3xl);">
+      <section class="section">
         <div class="container">
-          <div style="border: 1px solid var(--color-stone-border); background-color: #F0EEE9; padding: clamp(var(--space-lg), 6vw, var(--space-2xl)); display: flex; flex-direction: column; align-items: flex-start; justify-content: space-between;">
+          <div class="cta-banner-card">
             <div style="max-width: 960px; width: 100%; margin-bottom: var(--space-lg);">
               <span class="eyebrow">Start Your Project</span>
               <h2 class="cta-heading">

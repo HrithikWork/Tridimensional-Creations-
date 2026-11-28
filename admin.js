@@ -21,8 +21,186 @@ let state = {
     catalog: null,
     blog: null,
     asset: null
+  },
+  sourceFiles: {
+    portfolio: null,
+    catalog: null,
+    blog: null,
+    asset: null
+  },
+  slotFiles: {},
+  slotSourceFiles: {},
+  previewObjectUrls: {}
+};
+
+// Exact aspect-ratio profiles mapped to every website destination slot
+const SLOT_CROP_PROFILES = {
+  'home-app-decor': {
+    key: 'home-app-decor',
+    label: 'Homepage Card 01 (Custom Home Decor)',
+    ratioLabel: '3 : 4 Portrait',
+    ratio: 3 / 4,
+    maxWidth: 1200,
+    maxHeight: 1600
+  },
+  'home-app-furniture': {
+    key: 'home-app-furniture',
+    label: 'Homepage Card 02 (Furniture & Woodworking)',
+    ratioLabel: '3 : 4 Portrait',
+    ratio: 3 / 4,
+    maxWidth: 1200,
+    maxHeight: 1600
+  },
+  'home-app-retail': {
+    key: 'home-app-retail',
+    label: 'Homepage Card 03 (Retail & Event Displays)',
+    ratioLabel: '3 : 4 Portrait',
+    ratio: 3 / 4,
+    maxWidth: 1200,
+    maxHeight: 1600
+  },
+  'home-app-art': {
+    key: 'home-app-art',
+    label: 'Homepage Card 04 (Figurines & Art)',
+    ratioLabel: '3 : 4 Portrait',
+    ratio: 3 / 4,
+    maxWidth: 1200,
+    maxHeight: 1600
+  },
+  'home-applications': {
+    key: 'home-applications',
+    label: 'Homepage Category Showcase Card',
+    ratioLabel: '3 : 4 Portrait',
+    ratio: 3 / 4,
+    maxWidth: 1200,
+    maxHeight: 1600
+  },
+  'foundation-story': {
+    key: 'foundation-story',
+    label: 'About Us Foundation Story Photo',
+    ratioLabel: '4 : 5 Portrait',
+    ratio: 4 / 5,
+    maxWidth: 1280,
+    maxHeight: 1600
+  },
+  'about-hero': {
+    key: 'about-hero',
+    label: 'About Studio Hero Visual',
+    ratioLabel: '4 : 3 Landscape',
+    ratio: 4 / 3,
+    maxWidth: 1600,
+    maxHeight: 1200
+  },
+  'home-marquee': {
+    key: 'home-marquee',
+    label: 'Homepage Marquee Carousel Slide',
+    ratioLabel: '3 : 2 Landscape',
+    ratio: 3 / 2,
+    maxWidth: 1500,
+    maxHeight: 1000
+  },
+  portfolio: {
+    key: 'portfolio',
+    label: 'Portfolio Gallery Item',
+    ratioLabel: '4 : 3 Landscape',
+    ratio: 4 / 3,
+    maxWidth: 1600,
+    maxHeight: 1200
+  },
+  catalog: {
+    key: 'catalog',
+    label: 'Catalog Capability Card',
+    ratioLabel: '4 : 3 Landscape',
+    ratio: 4 / 3,
+    maxWidth: 1600,
+    maxHeight: 1200
+  },
+  blog: {
+    key: 'blog',
+    label: 'Blog Article Cover Image',
+    ratioLabel: '16 : 9 Widescreen',
+    ratio: 16 / 9,
+    maxWidth: 1600,
+    maxHeight: 900
   }
 };
+
+function getCropProfile(targetKey) {
+  return (
+    SLOT_CROP_PROFILES[targetKey] || {
+      key: targetKey || 'default',
+      label: 'Website Showcase Frame',
+      ratioLabel: '4 : 3 Landscape',
+      ratio: 4 / 3,
+      maxWidth: 1600,
+      maxHeight: 1200
+    }
+  );
+}
+
+/**
+ * Appends a cache-busting query parameter to remote image URLs so replaced images
+ * render immediately in admin tables and previews without stale browser caching.
+ */
+function withCacheBuster(url, cacheKey = Date.now()) {
+  if (!url || typeof url !== 'string') return '';
+  const trimmed = url.trim();
+  if (!trimmed || trimmed.startsWith('blob:') || trimmed.startsWith('data:')) {
+    return trimmed;
+  }
+  const sep = trimmed.includes('?') ? '&' : '?';
+  return `${trimmed}${sep}v=${encodeURIComponent(String(cacheKey))}`;
+}
+
+/**
+ * Validates that a selected/dropped admin asset file is an image.
+ */
+function isValidImageFile(file) {
+  if (!file) return false;
+  if (file.type && file.type.startsWith('image/')) return true;
+  return /\.(jpe?g|png|webp|gif|bmp|avif|svg)$/i.test(file.name || '');
+}
+
+function isSvgImageFile(file) {
+  if (!file) return false;
+  return file.type === 'image/svg+xml' || /\.svg$/i.test(file.name || '');
+}
+
+/**
+ * Tracks and revokes temporary blob: object URLs to prevent memory leaks and stale previews.
+ */
+function setTrackedPreviewUrl(key, file) {
+  if (state.previewObjectUrls[key]) {
+    try {
+      URL.revokeObjectURL(state.previewObjectUrls[key]);
+    } catch {
+      // Ignore revoke errors
+    }
+    delete state.previewObjectUrls[key];
+  }
+  if (!file) return '';
+  const objectUrl = URL.createObjectURL(file);
+  state.previewObjectUrls[key] = objectUrl;
+  return objectUrl;
+}
+
+function revokeTrackedPreviewUrl(key) {
+  if (state.previewObjectUrls[key]) {
+    try {
+      URL.revokeObjectURL(state.previewObjectUrls[key]);
+    } catch {
+      // Ignore revoke errors
+    }
+    delete state.previewObjectUrls[key];
+  }
+}
+
+function setDropZoneCropBtnVisible(stateKey, visible) {
+  const btn = document.querySelector(`.drop-zone-crop-btn[data-crop-key="${stateKey}"]`);
+  if (btn) {
+    btn.style.display = visible ? 'inline-flex' : 'none';
+  }
+}
 
 /**
  * Toast Notification System
@@ -179,18 +357,632 @@ function initTabs() {
 }
 
 // ==============================================================================
-// 3. DRAG-AND-DROP FILE UPLOADER CONTROLLER
+// 3. INTERACTIVE IMAGE CROPPER & DRAG-AND-DROP UPLOADER CONTROLLER
 // ==============================================================================
-function setupDropZone(dropZoneId, fileInputId, previewWrapId, previewImgId, previewNameId, stateKey) {
+const cropperCtx = {
+  initialized: false,
+  isOpen: false,
+  sourceFile: null,
+  sourceObjectUrl: null,
+  profile: null,
+  resolvePromise: null,
+  natW: 0,
+  natH: 0,
+  stageW: 0,
+  stageH: 0,
+  frameW: 0,
+  frameH: 0,
+  frameLeft: 0,
+  frameTop: 0,
+  baseScale: 1,
+  zoom: 1,
+  offsetX: 0,
+  offsetY: 0,
+  dragging: false,
+  activePointerId: null,
+  dragStartX: 0,
+  dragStartY: 0,
+  dragOriginOffsetX: 0,
+  dragOriginOffsetY: 0,
+  els: {}
+};
+
+function getCropExportMime(sourceFile, selectedFormat) {
+  if (selectedFormat && selectedFormat !== 'auto') {
+    return selectedFormat;
+  }
+  const type = (sourceFile?.type || '').toLowerCase();
+  if (type === 'image/png') return 'image/png';
+  if (type === 'image/webp') return 'image/webp';
+  return 'image/jpeg';
+}
+
+function getExtensionForMime(mime) {
+  if (mime === 'image/png') return 'png';
+  if (mime === 'image/webp') return 'webp';
+  return 'jpg';
+}
+
+function buildCroppedFileName(originalName, mime) {
+  const base = String(originalName || 'studio-image')
+    .replace(/\.[^/.]+$/, '')
+    .replace(/[^a-zA-Z0-9._-]/g, '_')
+    .slice(0, 60);
+  const ext = getExtensionForMime(mime);
+  return `${base || 'studio-image'}-cropped.${ext}`;
+}
+
+function getCurrentCropSourceRect() {
+  const scale = cropperCtx.baseScale * cropperCtx.zoom;
+  if (!scale || !cropperCtx.natW || !cropperCtx.natH) {
+    return { sx: 0, sy: 0, sw: 0, sh: 0, outW: 0, outH: 0 };
+  }
+
+  let sx = (cropperCtx.frameLeft - cropperCtx.offsetX) / scale;
+  let sy = (cropperCtx.frameTop - cropperCtx.offsetY) / scale;
+  let sw = cropperCtx.frameW / scale;
+  let sh = cropperCtx.frameH / scale;
+
+  sx = Math.max(0, Math.min(cropperCtx.natW - 1, sx));
+  sy = Math.max(0, Math.min(cropperCtx.natH - 1, sy));
+  sw = Math.max(1, Math.min(cropperCtx.natW - sx, sw));
+  sh = Math.max(1, Math.min(cropperCtx.natH - sy, sh));
+
+  const profile = cropperCtx.profile || getCropProfile('default');
+  const capScale = Math.min(1, profile.maxWidth / sw, profile.maxHeight / sh);
+  const outW = Math.max(1, Math.round(sw * capScale));
+  const outH = Math.max(1, Math.round(outW / profile.ratio));
+
+  return { sx, sy, sw, sh, outW, outH };
+}
+
+function clampCropOffsets() {
+  const scale = cropperCtx.baseScale * cropperCtx.zoom;
+  const dispW = cropperCtx.natW * scale;
+  const dispH = cropperCtx.natH * scale;
+  const minX = cropperCtx.frameLeft + cropperCtx.frameW - dispW;
+  const maxX = cropperCtx.frameLeft;
+  const minY = cropperCtx.frameTop + cropperCtx.frameH - dispH;
+  const maxY = cropperCtx.frameTop;
+
+  cropperCtx.offsetX = Math.min(maxX, Math.max(minX, cropperCtx.offsetX));
+  cropperCtx.offsetY = Math.min(maxY, Math.max(minY, cropperCtx.offsetY));
+}
+
+function renderCropStageTransform() {
+  const { stageImg, zoomSlider, zoomValue, outputDims } = cropperCtx.els;
+  if (!stageImg || !cropperCtx.natW) return;
+
+  clampCropOffsets();
+  const scale = cropperCtx.baseScale * cropperCtx.zoom;
+  stageImg.style.transform = `translate3d(${cropperCtx.offsetX}px, ${cropperCtx.offsetY}px, 0) scale(${scale})`;
+
+  if (zoomSlider) zoomSlider.value = cropperCtx.zoom.toFixed(2);
+  if (zoomValue) zoomValue.textContent = `${Math.round(cropperCtx.zoom * 100)}%`;
+
+  if (outputDims) {
+    const { outW, outH } = getCurrentCropSourceRect();
+    const profile = cropperCtx.profile;
+    outputDims.textContent = `Output: ${outW} x ${outH} px (${profile ? profile.ratioLabel : 'Locked'})`;
+  }
+}
+
+function layoutCropStage(resetView = false) {
+  const { stage, frameBox, stageImg } = cropperCtx.els;
+  if (!stage || !frameBox || !stageImg || !cropperCtx.natW || !cropperCtx.natH) return;
+
+  const rect = stage.getBoundingClientRect();
+  if (!rect.width || !rect.height) return;
+
+  const prevScale = cropperCtx.baseScale * cropperCtx.zoom;
+  const prevCx = cropperCtx.frameLeft + cropperCtx.frameW / 2;
+  const prevCy = cropperCtx.frameTop + cropperCtx.frameH / 2;
+  const imgCenterX = prevScale ? (prevCx - cropperCtx.offsetX) / prevScale : cropperCtx.natW / 2;
+  const imgCenterY = prevScale ? (prevCy - cropperCtx.offsetY) / prevScale : cropperCtx.natH / 2;
+
+  cropperCtx.stageW = rect.width;
+  cropperCtx.stageH = rect.height;
+
+  const ratio = cropperCtx.profile?.ratio || 4 / 3;
+  const pad = rect.width < 460 ? 24 : 36;
+  const availW = Math.max(100, cropperCtx.stageW - pad * 2);
+  const availH = Math.max(100, cropperCtx.stageH - pad * 2);
+
+  let frameW = availW;
+  let frameH = frameW / ratio;
+  if (frameH > availH) {
+    frameH = availH;
+    frameW = frameH * ratio;
+  }
+
+  cropperCtx.frameW = frameW;
+  cropperCtx.frameH = frameH;
+  cropperCtx.frameLeft = (cropperCtx.stageW - frameW) / 2;
+  cropperCtx.frameTop = (cropperCtx.stageH - frameH) / 2;
+
+  frameBox.style.width = `${frameW}px`;
+  frameBox.style.height = `${frameH}px`;
+
+  cropperCtx.baseScale = Math.max(frameW / cropperCtx.natW, frameH / cropperCtx.natH);
+
+  if (resetView) {
+    cropperCtx.zoom = 1;
+    const scale = cropperCtx.baseScale;
+    cropperCtx.offsetX = cropperCtx.frameLeft + (frameW - cropperCtx.natW * scale) / 2;
+    cropperCtx.offsetY = cropperCtx.frameTop + (frameH - cropperCtx.natH * scale) / 2;
+  } else {
+    const newScale = cropperCtx.baseScale * cropperCtx.zoom;
+    const newCx = cropperCtx.frameLeft + frameW / 2;
+    const newCy = cropperCtx.frameTop + frameH / 2;
+    cropperCtx.offsetX = newCx - imgCenterX * newScale;
+    cropperCtx.offsetY = newCy - imgCenterY * newScale;
+  }
+
+  renderCropStageTransform();
+}
+
+function setCropZoom(nextZoom) {
+  const clamped = Math.min(3, Math.max(1, Number(nextZoom) || 1));
+  const oldScale = cropperCtx.baseScale * cropperCtx.zoom;
+  const newScale = cropperCtx.baseScale * clamped;
+  const cx = cropperCtx.frameLeft + cropperCtx.frameW / 2;
+  const cy = cropperCtx.frameTop + cropperCtx.frameH / 2;
+
+  if (oldScale > 0) {
+    const imgCx = (cx - cropperCtx.offsetX) / oldScale;
+    const imgCy = (cy - cropperCtx.offsetY) / oldScale;
+    cropperCtx.offsetX = cx - imgCx * newScale;
+    cropperCtx.offsetY = cy - imgCy * newScale;
+  }
+
+  cropperCtx.zoom = clamped;
+  renderCropStageTransform();
+}
+
+function closeImageCropper(result = { action: 'cancel' }) {
+  const { modal, stageImg, applyBtn } = cropperCtx.els;
+  cropperCtx.isOpen = false;
+  cropperCtx.dragging = false;
+  cropperCtx.activePointerId = null;
+
+  if (modal) {
+    modal.classList.remove('is-open');
+    modal.setAttribute('aria-hidden', 'true');
+  }
+  document.body.style.overflow = '';
+
+  if (stageImg) {
+    stageImg.onload = null;
+    stageImg.onerror = null;
+    stageImg.src = '';
+  }
+
+  if (cropperCtx.sourceObjectUrl) {
+    try {
+      URL.revokeObjectURL(cropperCtx.sourceObjectUrl);
+    } catch {
+      // Ignore revoke errors
+    }
+    cropperCtx.sourceObjectUrl = null;
+  }
+
+  if (applyBtn) {
+    applyBtn.disabled = false;
+    applyBtn.textContent = 'Apply Crop & Preview';
+  }
+
+  const resolver = cropperCtx.resolvePromise;
+  cropperCtx.resolvePromise = null;
+  cropperCtx.sourceFile = null;
+
+  if (typeof resolver === 'function') {
+    resolver(result);
+  }
+}
+
+async function exportCroppedImageFile() {
+  const { stageImg, formatSelect } = cropperCtx.els;
+  if (!stageImg || !cropperCtx.sourceFile || !cropperCtx.natW) {
+    throw new Error('Image is still loading.');
+  }
+
+  const { sx, sy, sw, sh, outW, outH } = getCurrentCropSourceRect();
+  const mime = getCropExportMime(cropperCtx.sourceFile, formatSelect?.value || 'auto');
+
+  const canvas = document.createElement('canvas');
+  canvas.width = outW;
+  canvas.height = outH;
+
+  const ctx = canvas.getContext('2d');
+  if (!ctx) {
+    throw new Error('Browser canvas context is unavailable.');
+  }
+
+  ctx.imageSmoothingEnabled = true;
+  ctx.imageSmoothingQuality = 'high';
+
+  if (mime === 'image/jpeg') {
+    ctx.fillStyle = '#FFFFFF';
+    ctx.fillRect(0, 0, outW, outH);
+  }
+
+  ctx.drawImage(stageImg, sx, sy, sw, sh, 0, 0, outW, outH);
+
+  const quality = mime === 'image/png' ? undefined : 0.92;
+  const blob = await new Promise((resolve, reject) => {
+    canvas.toBlob(
+      (b) => {
+        if (b) resolve(b);
+        else reject(new Error('Could not encode cropped image.'));
+      },
+      mime,
+      quality
+    );
+  });
+
+  const fileName = buildCroppedFileName(cropperCtx.sourceFile.name, mime);
+  const croppedFile = new File([blob], fileName, {
+    type: blob.type || mime,
+    lastModified: Date.now()
+  });
+
+  return {
+    action: 'crop',
+    file: croppedFile,
+    width: outW,
+    height: outH,
+    ratioLabel: cropperCtx.profile?.ratioLabel || 'Locked'
+  };
+}
+
+function initImageCropper() {
+  if (cropperCtx.initialized) return;
+  const modal = document.getElementById('image-cropper-modal');
+  if (!modal) return;
+
+  cropperCtx.initialized = true;
+  cropperCtx.els = {
+    modal,
+    slotInfo: document.getElementById('crop-modal-slot-info'),
+    closeBtn: document.getElementById('crop-modal-close-btn'),
+    stage: document.getElementById('crop-stage'),
+    stageImg: document.getElementById('crop-stage-img'),
+    frameBox: document.getElementById('crop-frame-box'),
+    frameBadge: document.getElementById('crop-frame-badge'),
+    zoomOutBtn: document.getElementById('crop-zoom-out-btn'),
+    zoomInBtn: document.getElementById('crop-zoom-in-btn'),
+    zoomSlider: document.getElementById('crop-zoom-slider'),
+    zoomValue: document.getElementById('crop-zoom-value'),
+    resetBtn: document.getElementById('crop-reset-btn'),
+    formatSelect: document.getElementById('crop-format-select'),
+    outputDims: document.getElementById('crop-output-dims'),
+    cancelBtn: document.getElementById('crop-cancel-btn'),
+    fitFullBtn: document.getElementById('crop-fit-full-btn'),
+    applyBtn: document.getElementById('crop-apply-btn')
+  };
+
+  const {
+    stage,
+    closeBtn,
+    cancelBtn,
+    fitFullBtn,
+    applyBtn,
+    zoomSlider,
+    zoomOutBtn,
+    zoomInBtn,
+    resetBtn
+  } = cropperCtx.els;
+
+  // Pointer drag pan (mouse + touch)
+  stage.addEventListener('pointerdown', (e) => {
+    if (!cropperCtx.isOpen || !cropperCtx.natW) return;
+    e.preventDefault();
+    cropperCtx.dragging = true;
+    cropperCtx.activePointerId = e.pointerId;
+    cropperCtx.dragStartX = e.clientX;
+    cropperCtx.dragStartY = e.clientY;
+    cropperCtx.dragOriginOffsetX = cropperCtx.offsetX;
+    cropperCtx.dragOriginOffsetY = cropperCtx.offsetY;
+    stage.classList.add('is-dragging');
+    try {
+      stage.setPointerCapture(e.pointerId);
+    } catch {
+      // Ignore capture errors
+    }
+  });
+
+  stage.addEventListener('pointermove', (e) => {
+    if (!cropperCtx.dragging || e.pointerId !== cropperCtx.activePointerId) return;
+    e.preventDefault();
+    const dx = e.clientX - cropperCtx.dragStartX;
+    const dy = e.clientY - cropperCtx.dragStartY;
+    cropperCtx.offsetX = cropperCtx.dragOriginOffsetX + dx;
+    cropperCtx.offsetY = cropperCtx.dragOriginOffsetY + dy;
+    renderCropStageTransform();
+  });
+
+  const endDrag = (e) => {
+    if (!cropperCtx.dragging) return;
+    if (e && cropperCtx.activePointerId !== null && e.pointerId !== cropperCtx.activePointerId) return;
+    cropperCtx.dragging = false;
+    cropperCtx.activePointerId = null;
+    stage.classList.remove('is-dragging');
+  };
+
+  stage.addEventListener('pointerup', endDrag);
+  stage.addEventListener('pointercancel', endDrag);
+
+  // Wheel zoom on stage
+  stage.addEventListener(
+    'wheel',
+    (e) => {
+      if (!cropperCtx.isOpen) return;
+      e.preventDefault();
+      const delta = e.deltaY < 0 ? 0.1 : -0.1;
+      setCropZoom(cropperCtx.zoom + delta);
+    },
+    { passive: false }
+  );
+
+  // Keyboard nudge & Escape close
+  stage.addEventListener('keydown', (e) => {
+    if (!cropperCtx.isOpen) return;
+    const step = e.shiftKey ? 20 : 6;
+    if (e.key === 'ArrowLeft') {
+      e.preventDefault();
+      cropperCtx.offsetX -= step;
+      renderCropStageTransform();
+    } else if (e.key === 'ArrowRight') {
+      e.preventDefault();
+      cropperCtx.offsetX += step;
+      renderCropStageTransform();
+    } else if (e.key === 'ArrowUp') {
+      e.preventDefault();
+      cropperCtx.offsetY -= step;
+      renderCropStageTransform();
+    } else if (e.key === 'ArrowDown') {
+      e.preventDefault();
+      cropperCtx.offsetY += step;
+      renderCropStageTransform();
+    }
+  });
+
+  zoomSlider.addEventListener('input', () => {
+    setCropZoom(parseFloat(zoomSlider.value));
+  });
+
+  zoomOutBtn.addEventListener('click', () => {
+    setCropZoom(cropperCtx.zoom - 0.15);
+  });
+
+  zoomInBtn.addEventListener('click', () => {
+    setCropZoom(cropperCtx.zoom + 0.15);
+  });
+
+  resetBtn.addEventListener('click', () => {
+    layoutCropStage(true);
+  });
+
+  closeBtn.addEventListener('click', () => closeImageCropper({ action: 'cancel' }));
+  cancelBtn.addEventListener('click', () => closeImageCropper({ action: 'cancel' }));
+
+  modal.addEventListener('click', (e) => {
+    if (e.target === modal) {
+      closeImageCropper({ action: 'cancel' });
+    }
+  });
+
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && cropperCtx.isOpen) {
+      closeImageCropper({ action: 'cancel' });
+    }
+  });
+
+  window.addEventListener('resize', () => {
+    if (cropperCtx.isOpen) {
+      layoutCropStage(false);
+    }
+  });
+
+  fitFullBtn.addEventListener('click', () => {
+    const rawFile = cropperCtx.sourceFile;
+    if (!rawFile) {
+      closeImageCropper({ action: 'cancel' });
+      return;
+    }
+    closeImageCropper({
+      action: 'fit-full',
+      file: rawFile,
+      width: cropperCtx.natW,
+      height: cropperCtx.natH,
+      ratioLabel: cropperCtx.profile?.ratioLabel || 'Fit Frame'
+    });
+  });
+
+  applyBtn.addEventListener('click', async () => {
+    applyBtn.disabled = true;
+    applyBtn.textContent = 'Processing Crop...';
+    try {
+      const result = await exportCroppedImageFile();
+      closeImageCropper(result);
+    } catch (err) {
+      console.error('Image crop export error:', err);
+      showToast('Could not crop image: ' + (err?.message || 'Unknown error'), true);
+      applyBtn.disabled = false;
+      applyBtn.textContent = 'Apply Crop & Preview';
+    }
+  });
+}
+
+/**
+ * Opens the interactive image cropper modal locked to the exact target slot aspect ratio.
+ * Resolves to { action: 'crop' | 'fit-full' | 'cancel', file?, width?, height?, ratioLabel? }.
+ */
+function openImageCropper(file, profileInput) {
+  initImageCropper();
+  if (!cropperCtx.initialized || !file) {
+    return Promise.resolve({ action: 'fit-full', file });
+  }
+
+  // Vector SVGs do not need raster cropping
+  if (isSvgImageFile(file)) {
+    return Promise.resolve({ action: 'fit-full', file });
+  }
+
+  const profile =
+    typeof profileInput === 'string' ? getCropProfile(profileInput) : profileInput || getCropProfile('default');
+
+  return new Promise((resolve) => {
+    if (cropperCtx.isOpen) {
+      closeImageCropper({ action: 'cancel' });
+    }
+
+    cropperCtx.sourceFile = file;
+    cropperCtx.profile = profile;
+    cropperCtx.resolvePromise = resolve;
+    cropperCtx.natW = 0;
+    cropperCtx.natH = 0;
+    cropperCtx.zoom = 1;
+
+    const { modal, slotInfo, frameBadge, stageImg, formatSelect, outputDims, applyBtn } = cropperCtx.els;
+    if (slotInfo) {
+      slotInfo.textContent = `${profile.label} • Locked ${profile.ratioLabel} website frame`;
+    }
+    if (frameBadge) {
+      frameBadge.textContent = `${profile.ratioLabel} Frame`;
+    }
+    if (formatSelect) {
+      formatSelect.value = 'auto';
+    }
+    if (outputDims) {
+      outputDims.textContent = 'Loading image...';
+    }
+    if (applyBtn) {
+      applyBtn.disabled = true;
+      applyBtn.textContent = 'Apply Crop & Preview';
+    }
+
+    const objectUrl = URL.createObjectURL(file);
+    cropperCtx.sourceObjectUrl = objectUrl;
+
+    modal.classList.add('is-open');
+    modal.setAttribute('aria-hidden', 'false');
+    cropperCtx.isOpen = true;
+    document.body.style.overflow = 'hidden';
+
+    stageImg.onload = () => {
+      cropperCtx.natW = stageImg.naturalWidth || 1;
+      cropperCtx.natH = stageImg.naturalHeight || 1;
+      if (applyBtn) applyBtn.disabled = false;
+      requestAnimationFrame(() => {
+        layoutCropStage(true);
+      });
+    };
+
+    stageImg.onerror = () => {
+      showToast('Could not read the selected image file. Please try another JPG, PNG, or WEBP file.', true);
+      closeImageCropper({ action: 'cancel' });
+    };
+
+    stageImg.src = objectUrl;
+  });
+}
+
+function setupDropZone(
+  dropZoneId,
+  fileInputId,
+  previewWrapId,
+  previewImgId,
+  previewNameId,
+  stateKey,
+  options = {}
+) {
   const dropZone = document.getElementById(dropZoneId);
   const fileInput = document.getElementById(fileInputId);
   const previewWrap = document.getElementById(previewWrapId);
   const previewImg = document.getElementById(previewImgId);
   const previewName = document.getElementById(previewNameId);
+  const previewStatus = options.previewStatusId
+    ? document.getElementById(options.previewStatusId)
+    : document.getElementById(`${stateKey}-preview-status`);
+  const clearBtn = dropZone ? dropZone.querySelector('.drop-zone-clear-btn') : null;
+  const cropBtn = dropZone ? dropZone.querySelector('.drop-zone-crop-btn') : null;
 
   if (!dropZone || !fileInput) return;
 
-  dropZone.addEventListener('click', () => fileInput.click());
+  function resolveProfile() {
+    if (typeof options.getCropProfile === 'function') {
+      return options.getCropProfile();
+    }
+    return getCropProfile(options.cropProfileKey || stateKey);
+  }
+
+  function applyStagedFile(finalFile, rawSourceFile, meta = {}) {
+    state.uploadedFiles[stateKey] = finalFile;
+    state.sourceFiles[stateKey] = rawSourceFile;
+    const objectUrl = setTrackedPreviewUrl(`dropzone-${stateKey}`, finalFile);
+
+    if (previewWrap && previewImg && previewName) {
+      previewWrap.style.display = 'flex';
+      previewName.textContent = `${finalFile.name} (${(finalFile.size / 1024).toFixed(1)} KB)`;
+      previewImg.src = objectUrl;
+    }
+
+    if (previewStatus) {
+      if (meta.action === 'crop' && meta.width && meta.height) {
+        previewStatus.textContent = `Cropped ${meta.width}x${meta.height} (${meta.ratioLabel}) ready to upload`;
+      } else if (meta.action === 'fit-full') {
+        previewStatus.textContent = isSvgImageFile(finalFile)
+          ? options.readyStatusText || 'Vector SVG ready to upload'
+          : 'Full image (Fit Frame) ready to upload';
+      } else {
+        previewStatus.textContent = options.readyStatusText || 'Ready to upload';
+      }
+    }
+
+    setDropZoneCropBtnVisible(stateKey, !isSvgImageFile(rawSourceFile));
+
+    if (typeof options.onSelect === 'function') {
+      options.onSelect(finalFile);
+    }
+  }
+
+  async function openCropperForFile(rawFile, isReAdjust = false) {
+    if (!isValidImageFile(rawFile)) {
+      showToast('Please select a valid image file (JPG, PNG, WEBP, GIF, or SVG).', true);
+      fileInput.value = '';
+      return;
+    }
+
+    if (isSvgImageFile(rawFile)) {
+      applyStagedFile(rawFile, rawFile, { action: 'fit-full' });
+      return;
+    }
+
+    const result = await openImageCropper(rawFile, resolveProfile());
+    if (result.action === 'crop' || result.action === 'fit-full') {
+      applyStagedFile(result.file, rawFile, result);
+    } else if (!isReAdjust && !state.uploadedFiles[stateKey]) {
+      fileInput.value = '';
+    }
+  }
+
+  dropZone.addEventListener('click', (e) => {
+    if (
+      e.target === fileInput ||
+      e.target.closest('.drop-zone-clear-btn') ||
+      e.target.closest('.drop-zone-crop-btn')
+    ) {
+      return;
+    }
+    fileInput.value = '';
+    fileInput.click();
+  });
+
+  fileInput.addEventListener('click', (e) => {
+    e.stopPropagation();
+    fileInput.value = '';
+  });
 
   dropZone.addEventListener('dragover', (e) => {
     e.preventDefault();
@@ -205,35 +997,55 @@ function setupDropZone(dropZoneId, fileInputId, previewWrapId, previewImgId, pre
     e.preventDefault();
     dropZone.classList.remove('dragover');
     if (e.dataTransfer.files && e.dataTransfer.files.length > 0) {
-      handleFileSelected(e.dataTransfer.files[0]);
+      openCropperForFile(e.dataTransfer.files[0], false);
     }
   });
 
   fileInput.addEventListener('change', () => {
     if (fileInput.files && fileInput.files.length > 0) {
-      handleFileSelected(fileInput.files[0]);
+      openCropperForFile(fileInput.files[0], false);
     }
   });
 
-  function handleFileSelected(file) {
-    state.uploadedFiles[stateKey] = file;
-    if (previewWrap && previewImg && previewName) {
-      previewWrap.style.display = 'flex';
-      previewName.textContent = `${file.name} (${(file.size / 1024).toFixed(1)} KB)`;
-      const objectUrl = URL.createObjectURL(file);
-      previewImg.src = objectUrl;
-    }
+  if (cropBtn) {
+    cropBtn.addEventListener('click', (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      const rawFile = state.sourceFiles[stateKey] || state.uploadedFiles[stateKey];
+      if (!rawFile) {
+        showToast('Please select an image file first to crop or adjust.', true);
+        return;
+      }
+      openCropperForFile(rawFile, true);
+    });
+  }
+
+  if (clearBtn) {
+    clearBtn.addEventListener('click', (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      fileInput.value = '';
+      clearDropZonePreview(previewWrapId, previewImgId, previewNameId, stateKey, previewStatus);
+      if (typeof options.onClear === 'function') {
+        options.onClear();
+      }
+    });
   }
 }
 
-function clearDropZonePreview(previewWrapId, previewImgId, previewNameId, stateKey) {
+function clearDropZonePreview(previewWrapId, previewImgId, previewNameId, stateKey, previewStatusEl = null) {
   state.uploadedFiles[stateKey] = null;
+  state.sourceFiles[stateKey] = null;
+  setDropZoneCropBtnVisible(stateKey, false);
+  revokeTrackedPreviewUrl(`dropzone-${stateKey}`);
   const previewWrap = document.getElementById(previewWrapId);
   const previewImg = document.getElementById(previewImgId);
   const previewName = document.getElementById(previewNameId);
+  const statusEl = previewStatusEl || document.getElementById(`${stateKey}-preview-status`);
   if (previewWrap) previewWrap.style.display = 'none';
   if (previewImg) previewImg.src = '';
   if (previewName) previewName.textContent = '';
+  if (statusEl) statusEl.textContent = '';
 }
 
 /**
@@ -688,22 +1500,23 @@ function renderPortfolioTable(items) {
     return;
   }
 
+  const cacheBust = Date.now();
   tbody.innerHTML = items.map((item) => `
     <tr>
       <td>
-        <img src="${item.image_url}" alt="${item.title}" style="width: 54px; height: 54px; object-fit: cover; border-radius: 4px; border: 1px solid var(--admin-border);" />
+        <img src="${escapeInquiryHtml(withCacheBuster(item.image_url, cacheBust))}" alt="${escapeInquiryHtml(item.title)}" style="width: 54px; height: 54px; object-fit: cover; border-radius: 4px; border: 1px solid var(--admin-border);" />
       </td>
       <td>
-        <strong style="color: var(--admin-primary);">${item.title}</strong>
-        ${item.caption ? `<div style="font-size: 0.7rem; color: var(--admin-muted); max-width: 280px;">${item.caption}</div>` : ''}
+        <strong style="color: var(--admin-primary);">${escapeInquiryHtml(item.title)}</strong>
+        ${item.caption ? `<div style="font-size: 0.7rem; color: var(--admin-muted); max-width: 280px;">${escapeInquiryHtml(item.caption)}</div>` : ''}
       </td>
-      <td><span class="source-badge">${item.category}</span></td>
-      <td style="font-size: 0.75rem;">${item.sub_gallery || 'all'}</td>
-      <td style="font-size: 0.75rem;">${item.specs_chip || '—'}</td>
+      <td><span class="source-badge">${escapeInquiryHtml(item.category)}</span></td>
+      <td style="font-size: 0.75rem;">${escapeInquiryHtml(item.sub_gallery || 'all')}</td>
+      <td style="font-size: 0.75rem;">${escapeInquiryHtml(item.specs_chip || '—')}</td>
       <td>
         <div style="display: flex; gap: 0.35rem;">
-          <button class="admin-btn admin-btn-secondary admin-btn-sm edit-portfolio-btn" data-id="${item.id}">Edit</button>
-          <button class="admin-btn admin-btn-danger admin-btn-sm delete-portfolio-btn" data-id="${item.id}">Delete</button>
+          <button class="admin-btn admin-btn-secondary admin-btn-sm edit-portfolio-btn" data-id="${escapeInquiryHtml(item.id)}">Edit</button>
+          <button class="admin-btn admin-btn-danger admin-btn-sm delete-portfolio-btn" data-id="${escapeInquiryHtml(item.id)}">Delete</button>
         </div>
       </td>
     </tr>
@@ -717,6 +1530,9 @@ function renderPortfolioTable(items) {
       if (!item) return;
 
       state.uploadedFiles.portfolio = null;
+      state.sourceFiles.portfolio = null;
+      setDropZoneCropBtnVisible('portfolio', false);
+      revokeTrackedPreviewUrl('dropzone-portfolio');
       const fileInput = document.getElementById('portfolio-file-input');
       if (fileInput) fileInput.value = '';
 
@@ -730,11 +1546,13 @@ function renderPortfolioTable(items) {
       const previewWrap = document.getElementById('portfolio-preview-wrap');
       const previewImg = document.getElementById('portfolio-preview-img');
       const previewName = document.getElementById('portfolio-preview-name');
+      const previewStatus = document.getElementById('portfolio-preview-status');
       if (previewWrap && previewImg && previewName) {
-        previewWrap.style.display = 'flex';
-        previewImg.src = item.image_url || '';
-        previewName.textContent = 'Existing image on file (drag to replace)';
+        previewWrap.style.display = item.image_url ? 'flex' : 'none';
+        previewImg.src = item.image_url ? withCacheBuster(item.image_url) : '';
+        previewName.textContent = 'Existing image on file (click or drag to replace)';
       }
+      if (previewStatus) previewStatus.textContent = 'Saved in gallery-images';
 
       document.getElementById('portfolio-form-heading').textContent = 'Edit Portfolio Item: ' + item.title;
       document.getElementById('portfolio-submit-btn').textContent = 'Update Portfolio Item';
@@ -857,7 +1675,7 @@ function initPortfolioForm() {
       }
 
       cancelBtn.click();
-      loadPortfolio();
+      await loadPortfolio();
     } catch (err) {
       showToast('Error saving portfolio item: ' + err.message, true);
     } finally {
@@ -914,6 +1732,7 @@ function renderCatalogTable(items) {
     return;
   }
 
+  const cacheBust = Date.now();
   tbody.innerHTML = items.map((item) => {
     const imgUrl = item.image_url || item.image_placeholder || '/Images/cnc-leaf-petals-door-grill.svg';
     const materials = item.tech_specs?.materials || 'HDHMR, Hardwood, Acrylic';
@@ -921,18 +1740,18 @@ function renderCatalogTable(items) {
     return `
       <tr>
         <td>
-          <img src="${imgUrl}" alt="${item.title}" style="width: 50px; height: 50px; object-fit: cover; border-radius: 4px; border: 1px solid var(--admin-border);" />
+          <img src="${escapeInquiryHtml(withCacheBuster(imgUrl, cacheBust))}" alt="${escapeInquiryHtml(item.title)}" style="width: 50px; height: 50px; object-fit: cover; border-radius: 4px; border: 1px solid var(--admin-border);" />
         </td>
         <td>
-          <strong style="color: var(--admin-primary);">${item.title}</strong>
+          <strong style="color: var(--admin-primary);">${escapeInquiryHtml(item.title)}</strong>
         </td>
-        <td><span class="source-badge">${item.category}</span></td>
-        <td><code>${item.slug || item.id}</code></td>
-        <td style="font-size: 0.75rem; max-width: 200px;">${materials}</td>
+        <td><span class="source-badge">${escapeInquiryHtml(item.category)}</span></td>
+        <td><code>${escapeInquiryHtml(item.slug || item.id)}</code></td>
+        <td style="font-size: 0.75rem; max-width: 200px;">${escapeInquiryHtml(materials)}</td>
         <td>
           <div style="display: flex; gap: 0.35rem;">
-            <button class="admin-btn admin-btn-secondary admin-btn-sm edit-catalog-btn" data-slug="${item.slug || item.id}">Edit</button>
-            <button class="admin-btn admin-btn-danger admin-btn-sm delete-catalog-btn" data-slug="${item.slug || item.id}">Delete</button>
+            <button class="admin-btn admin-btn-secondary admin-btn-sm edit-catalog-btn" data-slug="${escapeInquiryHtml(item.slug || item.id)}">Edit</button>
+            <button class="admin-btn admin-btn-danger admin-btn-sm delete-catalog-btn" data-slug="${escapeInquiryHtml(item.slug || item.id)}">Delete</button>
           </div>
         </td>
       </tr>
@@ -946,13 +1765,12 @@ function renderCatalogTable(items) {
       const item = state.catalog.find((c) => (c.slug || c.id) === slug);
       if (!item) return;
 
-      const form = document.getElementById('catalog-form');
-      if (form) delete form.dataset.uploadedCapabilityUrl;
       state.uploadedFiles.catalog = null;
+      state.sourceFiles.catalog = null;
+      setDropZoneCropBtnVisible('catalog', false);
+      revokeTrackedPreviewUrl('dropzone-catalog');
       const fileInput = document.getElementById('catalog-file-input');
       if (fileInput) fileInput.value = '';
-      const previewInput = document.getElementById('capabilityPreviewInput');
-      if (previewInput) previewInput.value = '';
 
       document.getElementById('catalog-edit-id').value = item.slug || item.id;
       document.getElementById('catalog-slug').value = item.slug || item.id;
@@ -966,16 +1784,17 @@ function renderCatalogTable(items) {
       document.getElementById('catalog-finishes').value = item.tech_specs?.finishes || '';
       document.getElementById('catalog-customization').value = item.customization || '';
 
+      const existingImg = item.image_url || item.image_placeholder || '';
       const previewWrap = document.getElementById('catalog-preview-wrap');
       const previewImg = document.getElementById('catalog-preview-img');
       const previewName = document.getElementById('catalog-preview-name');
       const previewStatus = document.getElementById('catalog-preview-status');
       if (previewWrap && previewImg && previewName) {
-        previewWrap.style.display = 'flex';
-        previewImg.src = item.image_url || item.image_placeholder || '';
-        previewName.textContent = 'Existing capability image on file';
+        previewWrap.style.display = existingImg ? 'flex' : 'none';
+        previewImg.src = existingImg ? withCacheBuster(existingImg) : '';
+        previewName.textContent = existingImg ? 'Existing capability image on file (click or drag to replace)' : '';
       }
-      if (previewStatus) previewStatus.textContent = '';
+      if (previewStatus) previewStatus.textContent = existingImg ? 'Saved in catalog-images' : '';
 
       document.getElementById('catalog-form-heading').textContent = 'Edit Capability: ' + item.title;
       document.getElementById('catalog-submit-btn').textContent = 'Update Capability Specs';
@@ -1023,103 +1842,15 @@ function initCatalogForm() {
     'catalog-preview-wrap',
     'catalog-preview-img',
     'catalog-preview-name',
-    'catalog'
+    'catalog',
+    { readyStatusText: 'Ready to upload to catalog-images' }
   );
-
-  const capabilityPreviewInput = document.getElementById('capabilityPreviewInput');
-  if (capabilityPreviewInput) {
-    capabilityPreviewInput.addEventListener('change', async (e) => {
-      const file = e.target.files && e.target.files[0];
-      if (!file) return;
-
-      const previewWrap = document.getElementById('catalog-preview-wrap');
-      const previewImg = document.getElementById('catalog-preview-img');
-      const previewName = document.getElementById('catalog-preview-name');
-      const previewStatus = document.getElementById('catalog-preview-status');
-
-      if (previewWrap && previewImg && previewName) {
-        previewWrap.style.display = 'flex';
-        previewName.textContent = `${file.name} (${(file.size / 1024).toFixed(1)} KB)`;
-        previewImg.src = URL.createObjectURL(file);
-      }
-      if (previewStatus) {
-        previewStatus.textContent = 'Uploading to catalog-images bucket...';
-      }
-
-      try {
-        const cleanName = file.name.replace(/[^a-zA-Z0-9.-]/g, '_').toLowerCase();
-        const randomSuffix = Math.random().toString(36).slice(2, 7);
-        const filePath = `${Date.now()}-${randomSuffix}-${cleanName}`;
-
-        const { error: uploadError } = await supabase.storage
-          .from('catalog-images')
-          .upload(filePath, file, {
-            cacheControl: '3600',
-            upsert: false
-          });
-
-        if (uploadError) throw uploadError;
-
-        const { data: urlData } = supabase.storage
-          .from('catalog-images')
-          .getPublicUrl(filePath);
-
-        const publicUrl = urlData?.publicUrl || '';
-        if (!publicUrl) {
-          throw new Error('Failed to retrieve public URL from catalog-images.');
-        }
-
-        state.uploadedFiles.catalog = null;
-        form.dataset.uploadedCapabilityUrl = publicUrl;
-        if (previewImg) previewImg.src = publicUrl;
-        if (previewStatus) previewStatus.textContent = 'Uploaded to catalog-images';
-
-        const targetSlug =
-          document.getElementById('catalog-edit-id')?.value.trim() ||
-          document.getElementById('catalog-slug')?.value.trim();
-
-        if (targetSlug) {
-          const existing = state.catalog.find((c) => (c.slug || c.id) === targetSlug);
-          const previousImageUrl = existing?.image_url || null;
-
-          const { error: updateError } = await supabase
-            .from('catalog_capabilities')
-            .update({ image_url: publicUrl })
-            .eq('slug', targetSlug);
-
-          if (!updateError) {
-            if (previousImageUrl && previousImageUrl !== publicUrl) {
-              await removeStorageObjectByUrl(previousImageUrl, BUCKETS.CATALOG_IMAGES);
-            }
-            if (existing) existing.image_url = publicUrl;
-            showToast('Capability preview image replaced & saved to catalog_capabilities.');
-            loadCatalog();
-            return;
-          }
-        }
-
-        showToast('Preview image uploaded to catalog-images. Click "Save Catalog Capability" to save record.');
-      } catch (err) {
-        console.error('Error uploading capability preview image:', err);
-        if (previewStatus) {
-          previewStatus.textContent = 'Upload failed: ' + err.message;
-        }
-        showToast('Error uploading capability preview: ' + err.message, true);
-      } finally {
-        capabilityPreviewInput.value = '';
-      }
-    });
-  }
 
   cancelBtn.addEventListener('click', () => {
     form.reset();
-    delete form.dataset.uploadedCapabilityUrl;
     document.getElementById('catalog-edit-id').value = '';
     const fileInput = document.getElementById('catalog-file-input');
     if (fileInput) fileInput.value = '';
-    if (capabilityPreviewInput) capabilityPreviewInput.value = '';
-    const previewStatus = document.getElementById('catalog-preview-status');
-    if (previewStatus) previewStatus.textContent = '';
     document.getElementById('catalog-form-heading').textContent = 'Manage Fabrication Capability';
     document.getElementById('catalog-submit-btn').textContent = 'Save Catalog Capability';
     cancelBtn.style.display = 'none';
@@ -1186,7 +1917,7 @@ function initCatalogForm() {
     try {
       const existing = editId ? state.catalog.find((c) => (c.slug || c.id) === editId) : null;
       const previousImageUrl = existing?.image_url || null;
-      let imageUrl = form.dataset.uploadedCapabilityUrl || null;
+      let imageUrl = null;
       const file = state.uploadedFiles.catalog;
 
       if (file) {
@@ -1195,7 +1926,7 @@ function initCatalogForm() {
           throw new Error(uploadRes?.error || 'Failed to upload image to catalog-images bucket.');
         }
         imageUrl = uploadRes.publicUrl;
-      } else if (!imageUrl && editId) {
+      } else if (editId) {
         imageUrl = existing?.image_url || existing?.image_placeholder;
       }
 
@@ -1238,7 +1969,7 @@ function initCatalogForm() {
 
       showToast('Catalog capability saved successfully.');
       cancelBtn.click();
-      loadCatalog();
+      await loadCatalog();
     } catch (err) {
       showToast('Error saving capability: ' + err.message, true);
     } finally {
@@ -1288,6 +2019,7 @@ function renderBlogsTable(items) {
     return;
   }
 
+  const cacheBust = Date.now();
   tbody.innerHTML = items.map((item) => {
     const thumbUrl =
       item.cover_image_url ||
@@ -1296,20 +2028,20 @@ function renderBlogsTable(items) {
     return `
     <tr>
       <td>
-        <img src="${thumbUrl}" alt="${item.title}" style="width: 60px; height: 40px; object-fit: cover; border-radius: 4px; border: 1px solid var(--admin-border);" />
+        <img src="${escapeInquiryHtml(withCacheBuster(thumbUrl, cacheBust))}" alt="${escapeInquiryHtml(item.title)}" style="width: 60px; height: 40px; object-fit: cover; border-radius: 4px; border: 1px solid var(--admin-border);" />
       </td>
       <td>
-        <strong style="color: var(--admin-primary);">${item.title}</strong>
-        <div style="font-size: 0.7rem; color: var(--admin-muted); max-width: 300px;">${item.summary || ''}</div>
+        <strong style="color: var(--admin-primary);">${escapeInquiryHtml(item.title)}</strong>
+        <div style="font-size: 0.7rem; color: var(--admin-muted); max-width: 300px;">${escapeInquiryHtml(item.summary || '')}</div>
       </td>
-      <td><span class="source-badge">${item.category_badge || 'CNC Engineering'}</span></td>
-      <td style="font-size: 0.75rem;">${item.author || 'K. Sanjeev Singha'}</td>
-      <td style="font-size: 0.75rem; white-space: nowrap;">${formatDate(item.published_date || item.created_at)}</td>
+      <td><span class="source-badge">${escapeInquiryHtml(item.category_badge || 'CNC Engineering')}</span></td>
+      <td style="font-size: 0.75rem;">${escapeInquiryHtml(item.author || 'K. Sanjeev Singha')}</td>
+      <td style="font-size: 0.75rem; white-space: nowrap;">${escapeInquiryHtml(formatDate(item.published_date || item.created_at))}</td>
       <td>
         <div style="display: flex; gap: 0.35rem;">
-          <a href="article.html?id=${item.id}" target="_blank" class="admin-btn admin-btn-secondary admin-btn-sm">View</a>
-          <button class="admin-btn admin-btn-secondary admin-btn-sm edit-blog-btn" data-id="${item.id}">Edit</button>
-          <button class="admin-btn admin-btn-danger admin-btn-sm delete-blog-btn" data-id="${item.id}">Delete</button>
+          <a href="article.html?id=${encodeURIComponent(item.id)}" target="_blank" class="admin-btn admin-btn-secondary admin-btn-sm">View</a>
+          <button class="admin-btn admin-btn-secondary admin-btn-sm edit-blog-btn" data-id="${escapeInquiryHtml(item.id)}">Edit</button>
+          <button class="admin-btn admin-btn-danger admin-btn-sm delete-blog-btn" data-id="${escapeInquiryHtml(item.id)}">Delete</button>
         </div>
       </td>
     </tr>
@@ -1324,12 +2056,15 @@ function renderBlogsTable(items) {
       if (!item) return;
 
       state.uploadedFiles.blog = null;
+      state.sourceFiles.blog = null;
+      setDropZoneCropBtnVisible('blog', false);
+      revokeTrackedPreviewUrl('dropzone-blog');
       const fileInput = document.getElementById('blog-file-input');
       if (fileInput) fileInput.value = '';
-      const coverInput = document.getElementById('blogCoverInput');
-      if (coverInput) coverInput.value = '';
+
+      const existingCover = item.cover_image_url || item.cover_image || '';
       const coverUrlInput = document.getElementById('blog-cover-url');
-      if (coverUrlInput) coverUrlInput.value = '';
+      if (coverUrlInput) coverUrlInput.value = existingCover;
 
       document.getElementById('blog-edit-id').value = item.id;
       document.getElementById('blog-title').value = item.title || '';
@@ -1339,17 +2074,16 @@ function renderBlogsTable(items) {
       document.getElementById('blog-summary').value = item.summary || '';
       document.getElementById('blog-content').value = item.content || '';
 
-      const existingCover = item.cover_image_url || item.cover_image || '';
       const previewWrap = document.getElementById('blog-preview-wrap');
       const previewImg = document.getElementById('blog-preview-img');
       const previewName = document.getElementById('blog-preview-name');
       const previewStatus = document.getElementById('blog-preview-status');
       if (previewWrap && previewImg && previewName) {
         previewWrap.style.display = existingCover ? 'flex' : 'none';
-        previewImg.src = existingCover;
-        previewName.textContent = existingCover ? 'Existing cover photo on file' : '';
+        previewImg.src = existingCover ? withCacheBuster(existingCover) : '';
+        previewName.textContent = existingCover ? 'Existing cover photo on file (click or drag to replace)' : '';
       }
-      if (previewStatus) previewStatus.textContent = '';
+      if (previewStatus) previewStatus.textContent = existingCover ? 'Saved in blog-images' : '';
 
       document.getElementById('blog-form-heading').textContent = 'Edit Journal Article: ' + item.title;
       document.getElementById('blog-submit-btn').textContent = 'Update Article';
@@ -1390,6 +2124,7 @@ function renderBlogsTable(items) {
 function initBlogForm() {
   const form = document.getElementById('blog-form');
   const cancelBtn = document.getElementById('cancel-blog-edit-btn');
+  const coverUrlInput = document.getElementById('blog-cover-url');
 
   setupDropZone(
     'blog-drop-zone',
@@ -1397,72 +2132,40 @@ function initBlogForm() {
     'blog-preview-wrap',
     'blog-preview-img',
     'blog-preview-name',
-    'blog'
+    'blog',
+    {
+      readyStatusText: 'Ready to upload to blog-images',
+      onClear: () => {
+        if (coverUrlInput) coverUrlInput.value = '';
+      }
+    }
   );
 
-  const blogCoverInput = document.getElementById('blogCoverInput');
-  if (blogCoverInput) {
-    blogCoverInput.addEventListener('change', async (e) => {
-      const file = e.target.files && e.target.files[0];
-      if (!file) return;
-
+  // Keep live preview synchronized if an external image URL is pasted into #blog-cover-url
+  if (coverUrlInput) {
+    coverUrlInput.addEventListener('input', () => {
+      const urlVal = coverUrlInput.value.trim();
       const previewWrap = document.getElementById('blog-preview-wrap');
       const previewImg = document.getElementById('blog-preview-img');
       const previewName = document.getElementById('blog-preview-name');
       const previewStatus = document.getElementById('blog-preview-status');
-      const coverUrlInput = document.getElementById('blog-cover-url');
 
-      if (previewWrap && previewImg && previewName) {
-        previewWrap.style.display = 'flex';
-        previewName.textContent = `${file.name} (${(file.size / 1024).toFixed(1)} KB)`;
-        previewImg.src = URL.createObjectURL(file);
-      }
-      if (previewStatus) {
-        previewStatus.textContent = 'Uploading to blog-images bucket...';
-      }
-
-      try {
-        const cleanName = file.name.replace(/[^a-zA-Z0-9.-]/g, '_').toLowerCase();
-        const randomSuffix = Math.random().toString(36).slice(2, 7);
-        const filePath = `${Date.now()}-${randomSuffix}-${cleanName}`;
-
-        const { error: uploadError } = await supabase.storage
-          .from('blog-images')
-          .upload(filePath, file, {
-            cacheControl: '3600',
-            upsert: false
-          });
-
-        if (uploadError) throw uploadError;
-
-        const { data: urlData } = supabase.storage
-          .from('blog-images')
-          .getPublicUrl(filePath);
-
-        const publicUrl = urlData?.publicUrl || '';
-        if (!publicUrl) {
-          throw new Error('Failed to retrieve public URL from blog-images.');
-        }
-
+      if (urlVal && /^https?:\/\//i.test(urlVal)) {
         state.uploadedFiles.blog = null;
-        if (coverUrlInput) {
-          coverUrlInput.value = publicUrl;
+        state.sourceFiles.blog = null;
+        setDropZoneCropBtnVisible('blog', false);
+        revokeTrackedPreviewUrl('dropzone-blog');
+        const fileInput = document.getElementById('blog-file-input');
+        if (fileInput) fileInput.value = '';
+
+        if (previewWrap && previewImg && previewName) {
+          previewWrap.style.display = 'flex';
+          previewImg.src = withCacheBuster(urlVal);
+          previewName.textContent = 'External cover URL';
         }
-        if (previewImg) {
-          previewImg.src = publicUrl;
-        }
-        if (previewStatus) {
-          previewStatus.textContent = 'Uploaded to blog-images';
-        }
-        showToast('Blog cover uploaded to blog-images.');
-      } catch (err) {
-        console.error('Error uploading blog cover image:', err);
-        if (previewStatus) {
-          previewStatus.textContent = 'Upload failed: ' + err.message;
-        }
-        showToast('Error uploading blog cover: ' + err.message, true);
-      } finally {
-        blogCoverInput.value = '';
+        if (previewStatus) previewStatus.textContent = 'Using URL on publish';
+      } else if (!urlVal && !state.uploadedFiles.blog) {
+        clearDropZonePreview('blog-preview-wrap', 'blog-preview-img', 'blog-preview-name', 'blog');
       }
     });
   }
@@ -1470,13 +2173,9 @@ function initBlogForm() {
   cancelBtn.addEventListener('click', () => {
     form.reset();
     document.getElementById('blog-edit-id').value = '';
-    const coverUrlInput = document.getElementById('blog-cover-url');
     if (coverUrlInput) coverUrlInput.value = '';
     const fileInput = document.getElementById('blog-file-input');
     if (fileInput) fileInput.value = '';
-    if (blogCoverInput) blogCoverInput.value = '';
-    const previewStatus = document.getElementById('blog-preview-status');
-    if (previewStatus) previewStatus.textContent = '';
     document.getElementById('blog-form-heading').textContent = 'Publish Studio Journal Article';
     document.getElementById('blog-submit-btn').textContent = 'Publish Article';
     cancelBtn.style.display = 'none';
@@ -1500,7 +2199,7 @@ function initBlogForm() {
     try {
       const existing = editId ? state.blogs.find((b) => String(b.id) === String(editId)) : null;
       const previousCoverUrl = existing?.cover_image_url || existing?.cover_image || null;
-      let coverUrl = document.getElementById('blog-cover-url')?.value.trim() || null;
+      let coverUrl = coverUrlInput?.value.trim() || null;
       const file = state.uploadedFiles.blog;
 
       if (file) {
@@ -1509,6 +2208,7 @@ function initBlogForm() {
           throw new Error(uploadRes?.error || 'Failed to upload cover image to blog-images bucket.');
         }
         coverUrl = uploadRes.publicUrl;
+        if (coverUrlInput) coverUrlInput.value = coverUrl;
       } else if (!coverUrl && editId) {
         coverUrl = previousCoverUrl;
       }
@@ -1543,7 +2243,7 @@ function initBlogForm() {
       }
 
       cancelBtn.click();
-      loadBlogs();
+      await loadBlogs();
     } catch (err) {
       showToast('Error publishing article: ' + err.message, true);
     } finally {
@@ -1610,19 +2310,20 @@ function renderAssetsTable(items) {
     return;
   }
 
+  const cacheBust = Date.now();
   tbody.innerHTML = items.map((item) => `
     <tr>
       <td>
-        <img src="${item.image_url}" alt="${item.title}" style="width: 50px; height: 50px; object-fit: cover; border-radius: 4px; border: 1px solid var(--admin-border);" />
+        <img src="${escapeInquiryHtml(withCacheBuster(item.image_url, cacheBust))}" alt="${escapeInquiryHtml(item.title)}" style="width: 50px; height: 50px; object-fit: cover; border-radius: 4px; border: 1px solid var(--admin-border);" />
       </td>
-      <td><strong>${(item.page_name || '').toUpperCase()}</strong></td>
-      <td><code>${item.section_name}</code></td>
-      <td>${item.title}</td>
-      <td style="font-size: 0.75rem;">${formatDate(item.updated_at || item.created_at)}</td>
+      <td><strong>${escapeInquiryHtml((item.page_name || '').toUpperCase())}</strong></td>
+      <td><code>${escapeInquiryHtml(item.section_name)}</code></td>
+      <td>${escapeInquiryHtml(item.title)}</td>
+      <td style="font-size: 0.75rem;">${escapeInquiryHtml(formatDate(item.updated_at || item.created_at))}</td>
       <td>
         <div style="display: flex; gap: 0.35rem;">
-          <button class="admin-btn admin-btn-secondary admin-btn-sm edit-asset-btn" data-id="${item.id}">Edit</button>
-          <button class="admin-btn admin-btn-danger admin-btn-sm delete-asset-btn" data-id="${item.id}">Delete</button>
+          <button class="admin-btn admin-btn-secondary admin-btn-sm edit-asset-btn" data-id="${escapeInquiryHtml(item.id)}">Edit</button>
+          <button class="admin-btn admin-btn-danger admin-btn-sm delete-asset-btn" data-id="${escapeInquiryHtml(item.id)}">Delete</button>
         </div>
       </td>
     </tr>
@@ -1636,10 +2337,11 @@ function renderAssetsTable(items) {
       if (!item) return;
 
       state.uploadedFiles.asset = null;
+      state.sourceFiles.asset = null;
+      setDropZoneCropBtnVisible('asset', false);
+      revokeTrackedPreviewUrl('dropzone-asset');
       const fileInput = document.getElementById('asset-file-input');
       if (fileInput) fileInput.value = '';
-      const aboutInput = document.getElementById('aboutAssetInput');
-      if (aboutInput) aboutInput.value = '';
 
       document.getElementById('asset-edit-id').value = item.id;
       document.getElementById('asset-page').value = item.page_name || 'home';
@@ -1651,11 +2353,11 @@ function renderAssetsTable(items) {
       const previewName = document.getElementById('asset-preview-name');
       const previewStatus = document.getElementById('asset-preview-status');
       if (previewWrap && previewImg && previewName) {
-        previewWrap.style.display = 'flex';
-        previewImg.src = item.image_url || '';
-        previewName.textContent = 'Existing asset image on file';
+        previewWrap.style.display = item.image_url ? 'flex' : 'none';
+        previewImg.src = item.image_url ? withCacheBuster(item.image_url) : '';
+        previewName.textContent = 'Existing asset image on file (click or drag to replace)';
       }
-      if (previewStatus) previewStatus.textContent = '';
+      if (previewStatus) previewStatus.textContent = 'Saved in site-assets';
 
       document.getElementById('asset-form-heading').textContent = 'Edit Page Asset: ' + item.title;
       document.getElementById('asset-submit-btn').textContent = 'Update Page Asset';
@@ -1683,7 +2385,7 @@ function renderAssetsTable(items) {
           }
 
           showToast('Page asset and storage image deleted.');
-          loadAssets();
+          await loadAssets();
         } catch (err) {
           showToast('Error deleting asset: ' + formatAssetSaveError(err), true);
         }
@@ -1696,19 +2398,29 @@ function syncStaticSlotPreviews(items) {
   const slotCards = document.querySelectorAll('#static-asset-slots-grid .static-slot-card');
   if (!slotCards.length) return;
 
+  const cacheBust = Date.now();
+
   slotCards.forEach((card) => {
     const section = card.getAttribute('data-slot-section');
     const page = card.getAttribute('data-slot-page');
     const previewImg = document.getElementById(`slot-preview-${section}`);
     const emptyLabel = document.getElementById(`slot-empty-${section}`);
+    const fileInput = document.getElementById(`slot-file-${section}`);
     if (!previewImg) return;
+
+    // Preserve unsaved local cropped/staged preview if the user currently has a file staged in this slot
+    if (state.slotFiles[section] || (fileInput?.files && fileInput.files.length > 0)) {
+      return;
+    }
 
     const match = (items || []).find(
       (a) => a.section_name === section && (!page || a.page_name === page)
     );
 
+    revokeTrackedPreviewUrl(`slot-${section}`);
+
     if (match && match.image_url) {
-      previewImg.src = match.image_url;
+      previewImg.src = withCacheBuster(match.image_url, cacheBust);
       previewImg.style.display = 'block';
       if (emptyLabel) emptyLabel.style.display = 'none';
     } else {
@@ -1720,21 +2432,130 @@ function syncStaticSlotPreviews(items) {
 }
 
 function initStaticPreviewSlotHandlers() {
+  function restoreSavedSlotPreview(section, page) {
+    const previewImg = document.getElementById(`slot-preview-${section}`);
+    const emptyLabel = document.getElementById(`slot-empty-${section}`);
+    const statusEl = document.getElementById(`slot-status-${section}`);
+    const cropBtn = document.querySelector(`.slot-crop-btn[data-slot-section="${section}"]`);
+
+    delete state.slotFiles[section];
+    delete state.slotSourceFiles[section];
+    revokeTrackedPreviewUrl(`slot-${section}`);
+
+    if (statusEl) {
+      statusEl.textContent = '';
+      statusEl.style.display = 'none';
+    }
+    if (cropBtn) cropBtn.style.display = 'none';
+
+    const savedMatch = (state.assets || []).find(
+      (a) => a.section_name === section && (!page || a.page_name === page)
+    );
+    if (previewImg) {
+      if (savedMatch?.image_url) {
+        previewImg.src = withCacheBuster(savedMatch.image_url);
+        previewImg.style.display = 'block';
+        if (emptyLabel) emptyLabel.style.display = 'none';
+      } else {
+        previewImg.src = '';
+        previewImg.style.display = 'none';
+        if (emptyLabel) emptyLabel.style.display = 'inline';
+      }
+    }
+  }
+
+  function applyStagedSlotFile(section, finalFile, rawSourceFile, meta = {}) {
+    const previewImg = document.getElementById(`slot-preview-${section}`);
+    const emptyLabel = document.getElementById(`slot-empty-${section}`);
+    const statusEl = document.getElementById(`slot-status-${section}`);
+    const cropBtn = document.querySelector(`.slot-crop-btn[data-slot-section="${section}"]`);
+
+    state.slotFiles[section] = finalFile;
+    state.slotSourceFiles[section] = rawSourceFile;
+
+    const objectUrl = setTrackedPreviewUrl(`slot-${section}`, finalFile);
+    if (previewImg) {
+      previewImg.src = objectUrl;
+      previewImg.style.display = 'block';
+    }
+    if (emptyLabel) emptyLabel.style.display = 'none';
+
+    if (statusEl) {
+      if (meta.action === 'crop' && meta.width && meta.height) {
+        statusEl.textContent = `Cropped ${meta.width}x${meta.height} (${meta.ratioLabel}) ready to save`;
+      } else if (meta.action === 'fit-full') {
+        statusEl.textContent = isSvgImageFile(finalFile)
+          ? 'Vector SVG ready to save'
+          : 'Full image (Fit Frame) ready to save';
+      } else {
+        statusEl.textContent = 'Image ready to save';
+      }
+      statusEl.style.display = 'block';
+    }
+
+    if (cropBtn) {
+      cropBtn.style.display = isSvgImageFile(rawSourceFile) ? 'none' : 'inline-flex';
+    }
+  }
+
+  async function runSlotCropper(section, page, rawFile, input, isReAdjust = false) {
+    if (!isValidImageFile(rawFile)) {
+      showToast('Please select a valid image file (JPG, PNG, WEBP, GIF, or SVG).', true);
+      if (input) input.value = '';
+      return;
+    }
+
+    if (isSvgImageFile(rawFile)) {
+      applyStagedSlotFile(section, rawFile, rawFile, { action: 'fit-full' });
+      return;
+    }
+
+    const result = await openImageCropper(rawFile, getCropProfile(section));
+    if (result.action === 'crop' || result.action === 'fit-full') {
+      applyStagedSlotFile(section, result.file, rawFile, result);
+    } else if (!isReAdjust && !state.slotFiles[section]) {
+      if (input) input.value = '';
+      restoreSavedSlotPreview(section, page);
+    }
+  }
+
   const slotInputs = document.querySelectorAll('#static-asset-slots-grid .slot-file-input');
   slotInputs.forEach((input) => {
+    input.addEventListener('click', () => {
+      input.value = '';
+    });
+
     input.addEventListener('change', () => {
-      const file = input.files && input.files[0];
       const card = input.closest('.static-slot-card');
       const section = card?.getAttribute('data-slot-section');
-      if (!file || !section) return;
+      const page = card?.getAttribute('data-slot-page');
+      if (!section) return;
 
-      const previewImg = document.getElementById(`slot-preview-${section}`);
-      const emptyLabel = document.getElementById(`slot-empty-${section}`);
-      if (previewImg) {
-        previewImg.src = URL.createObjectURL(file);
-        previewImg.style.display = 'block';
+      const file = input.files && input.files[0];
+      if (!file) {
+        if (!state.slotFiles[section]) {
+          restoreSavedSlotPreview(section, page);
+        }
+        return;
       }
-      if (emptyLabel) emptyLabel.style.display = 'none';
+
+      runSlotCropper(section, page, file, input, false);
+    });
+  });
+
+  const slotCropButtons = document.querySelectorAll('#static-asset-slots-grid .slot-crop-btn');
+  slotCropButtons.forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const section = btn.getAttribute('data-slot-section');
+      const card = btn.closest('.static-slot-card');
+      const page = card?.getAttribute('data-slot-page');
+      const input = document.getElementById(`slot-file-${section}`);
+      const rawFile = state.slotSourceFiles[section] || state.slotFiles[section];
+      if (!rawFile) {
+        showToast('Please select an image file for this slot first.', true);
+        return;
+      }
+      runSlotCropper(section, page, rawFile, input, true);
     });
   });
 
@@ -1745,10 +2566,16 @@ function initStaticPreviewSlotHandlers() {
       const page = btn.getAttribute('data-slot-page') || 'home';
       const title = btn.getAttribute('data-slot-title') || section;
       const fileInput = document.getElementById(`slot-file-${section}`);
-      const file = fileInput?.files && fileInput.files[0];
+      const file = state.slotFiles[section] || (fileInput?.files && fileInput.files[0]);
 
       if (!file) {
         showToast('Please select an image file for this preview card first.', true);
+        return;
+      }
+
+      if (!isValidImageFile(file)) {
+        showToast('Please select a valid image file (JPG, PNG, WEBP, GIF, or SVG).', true);
+        if (fileInput) fileInput.value = '';
         return;
       }
 
@@ -1757,29 +2584,13 @@ function initStaticPreviewSlotHandlers() {
       btn.textContent = 'Uploading to site-assets...';
 
       try {
-        const cleanName = file.name.replace(/[^a-zA-Z0-9.-]/g, '_').toLowerCase();
-        const randomSuffix = Math.random().toString(36).slice(2, 7);
-        const filePath = `${Date.now()}-${randomSuffix}-${cleanName}`;
-
-        const { error: uploadError } = await supabase.storage
-          .from('site-assets')
-          .upload(filePath, file, {
-            cacheControl: '3600',
-            upsert: false
-          });
-
-        if (uploadError) throw uploadError;
-
-        const { data: urlData } = supabase.storage
-          .from('site-assets')
-          .getPublicUrl(filePath);
-
-        const imageUrl = urlData?.publicUrl || '';
-        if (!imageUrl) {
-          throw new Error('Failed to retrieve public URL from site-assets.');
+        const uploadRes = await uploadFileToBucket(BUCKETS.SITE_ASSETS, file);
+        if (!uploadRes?.success || !uploadRes.publicUrl) {
+          throw new Error(uploadRes?.error || 'Failed to upload image to site-assets bucket.');
         }
+        const imageUrl = uploadRes.publicUrl;
 
-        const { data: existingRows, error: lookupError } = await supabase
+        let lookupRes = await supabase
           .from('page_assets')
           .select('id, image_url')
           .eq('page_name', page)
@@ -1787,8 +2598,18 @@ function initStaticPreviewSlotHandlers() {
           .order('updated_at', { ascending: false })
           .limit(1);
 
-        if (lookupError) throw lookupError;
+        if (lookupRes.error && lookupRes.error.code === '42703') {
+          lookupRes = await supabase
+            .from('page_assets')
+            .select('id, image_url')
+            .eq('page_name', page)
+            .eq('section_name', section)
+            .limit(1);
+        }
 
+        if (lookupRes.error) throw lookupRes.error;
+
+        const existingRows = lookupRes.data || [];
         const previousImageUrl = existingRows?.[0]?.image_url || null;
         const payload = {
           page_name: page,
@@ -1798,7 +2619,7 @@ function initStaticPreviewSlotHandlers() {
           updated_at: new Date().toISOString()
         };
 
-        if (existingRows && existingRows.length > 0) {
+        if (existingRows.length > 0) {
           const { error: updateError } = await supabase
             .from('page_assets')
             .update(payload)
@@ -1815,9 +2636,30 @@ function initStaticPreviewSlotHandlers() {
           if (insertError) throw insertError;
         }
 
-        fileInput.value = '';
+        if (fileInput) fileInput.value = '';
+        delete state.slotFiles[section];
+        delete state.slotSourceFiles[section];
+        revokeTrackedPreviewUrl(`slot-${section}`);
+
+        const statusEl = document.getElementById(`slot-status-${section}`);
+        const cropBtn = document.querySelector(`.slot-crop-btn[data-slot-section="${section}"]`);
+        if (statusEl) {
+          statusEl.textContent = '';
+          statusEl.style.display = 'none';
+        }
+        if (cropBtn) cropBtn.style.display = 'none';
+
+        // Immediately reflect fresh public URL in slot preview with cache-busting
+        const previewImg = document.getElementById(`slot-preview-${section}`);
+        const emptyLabel = document.getElementById(`slot-empty-${section}`);
+        if (previewImg) {
+          previewImg.src = withCacheBuster(imageUrl);
+          previewImg.style.display = 'block';
+        }
+        if (emptyLabel) emptyLabel.style.display = 'none';
+
         showToast(`Saved "${title}" image to site-assets & page_assets.`);
-        loadAssets();
+        await loadAssets();
       } catch (err) {
         console.error(`Error saving preview card (${section}):`, err);
         showToast('Error saving preview card: ' + formatAssetSaveError(err), true);
@@ -1832,6 +2674,8 @@ function initStaticPreviewSlotHandlers() {
 function initAssetForm() {
   const form = document.getElementById('asset-form');
   const cancelBtn = document.getElementById('cancel-asset-edit-btn');
+  const pageSelect = document.getElementById('asset-page');
+  const sectionSelect = document.getElementById('asset-section');
 
   initStaticPreviewSlotHandlers();
 
@@ -1841,117 +2685,21 @@ function initAssetForm() {
     'asset-preview-wrap',
     'asset-preview-img',
     'asset-preview-name',
-    'asset'
+    'asset',
+    {
+      readyStatusText: 'Ready to upload to site-assets',
+      getCropProfile: () => getCropProfile(sectionSelect?.value || 'home-marquee')
+    }
   );
 
-  const aboutAssetInput = document.getElementById('aboutAssetInput');
-  if (aboutAssetInput) {
-    aboutAssetInput.addEventListener('change', async (e) => {
-      const file = e.target.files && e.target.files[0];
-      if (!file) return;
-
-      const previewWrap = document.getElementById('asset-preview-wrap');
-      const previewImg = document.getElementById('asset-preview-img');
-      const previewName = document.getElementById('asset-preview-name');
-      const previewStatus = document.getElementById('asset-preview-status');
-
-      if (previewWrap && previewImg && previewName) {
-        previewWrap.style.display = 'flex';
-        previewName.textContent = `${file.name} (${(file.size / 1024).toFixed(1)} KB)`;
-        previewImg.src = URL.createObjectURL(file);
-      }
-      if (previewStatus) {
-        previewStatus.textContent = 'Uploading to site-assets bucket...';
-      }
-
-      try {
-        const cleanName = file.name.replace(/[^a-zA-Z0-9.-]/g, '_').toLowerCase();
-        const randomSuffix = Math.random().toString(36).slice(2, 7);
-        const filePath = `${Date.now()}-${randomSuffix}-${cleanName}`;
-
-        const { error: uploadError } = await supabase.storage
-          .from('site-assets')
-          .upload(filePath, file, {
-            cacheControl: '3600',
-            upsert: false
-          });
-
-        if (uploadError) throw uploadError;
-
-        const { data: urlData } = supabase.storage
-          .from('site-assets')
-          .getPublicUrl(filePath);
-
-        const imageUrl = urlData?.publicUrl || '';
-        if (!imageUrl) {
-          throw new Error('Failed to retrieve public URL from site-assets.');
-        }
-
-        const selectedSection = document.getElementById('asset-section')?.value;
-        const sectionName =
-          selectedSection === 'about-hero' || selectedSection === 'foundation-story'
-            ? selectedSection
-            : 'foundation-story';
-        const titleInput = document.getElementById('asset-title')?.value.trim();
-        const assetTitle =
-          titleInput ||
-          (sectionName === 'about-hero'
-            ? 'About Studio Hero Visual'
-            : 'Tridimensional Creation Studio Foundation');
-
-        const { data: existingRows, error: lookupError } = await supabase
-          .from('page_assets')
-          .select('id, image_url')
-          .eq('page_name', 'about')
-          .eq('section_name', sectionName)
-          .order('updated_at', { ascending: false })
-          .limit(1);
-
-        if (lookupError) throw lookupError;
-
-        const previousImageUrl = existingRows?.[0]?.image_url || null;
-        const payload = {
-          page_name: 'about',
-          section_name: sectionName,
-          title: assetTitle,
-          image_url: imageUrl,
-          updated_at: new Date().toISOString()
-        };
-
-        if (existingRows && existingRows.length > 0) {
-          const { error: updateError } = await supabase
-            .from('page_assets')
-            .update(payload)
-            .eq('id', existingRows[0].id);
-          if (updateError) throw updateError;
-
-          if (previousImageUrl && previousImageUrl !== imageUrl) {
-            await removeStorageObjectByUrl(previousImageUrl, BUCKETS.SITE_ASSETS);
-          }
-        } else {
-          const { error: insertError } = await supabase
-            .from('page_assets')
-            .insert([payload]);
-          if (insertError) throw insertError;
-        }
-
-        if (previewImg) {
-          previewImg.src = imageUrl;
-        }
-        if (previewStatus) {
-          previewStatus.textContent = 'Uploaded & saved to page_assets';
-        }
-        showToast('About page asset uploaded to site-assets and saved.');
-        loadAssets();
-      } catch (err) {
-        console.error('Error uploading about page asset:', err);
-        const readableErr = formatAssetSaveError(err);
-        if (previewStatus) {
-          previewStatus.textContent = 'Upload failed: ' + readableErr;
-        }
-        showToast('Error saving about page asset: ' + readableErr, true);
-      } finally {
-        aboutAssetInput.value = '';
+  // Keep Target Page aligned with selected section slot so assets always land on the right page
+  if (sectionSelect && pageSelect) {
+    sectionSelect.addEventListener('change', () => {
+      const val = sectionSelect.value;
+      if (val === 'foundation-story' || val === 'about-hero') {
+        pageSelect.value = 'about';
+      } else if (val.startsWith('home-')) {
+        pageSelect.value = 'home';
       }
     });
   }
@@ -1961,10 +2709,7 @@ function initAssetForm() {
     document.getElementById('asset-edit-id').value = '';
     const fileInput = document.getElementById('asset-file-input');
     if (fileInput) fileInput.value = '';
-    if (aboutAssetInput) aboutAssetInput.value = '';
-    const previewStatus = document.getElementById('asset-preview-status');
-    if (previewStatus) previewStatus.textContent = '';
-    document.getElementById('asset-form-heading').textContent = 'Upload Page Visual Asset';
+    document.getElementById('asset-form-heading').textContent = 'Upload Marquee Slide or Custom Page Asset';
     document.getElementById('asset-submit-btn').textContent = 'Save Page Asset';
     cancelBtn.style.display = 'none';
     clearDropZonePreview('asset-preview-wrap', 'asset-preview-img', 'asset-preview-name', 'asset');
@@ -2024,7 +2769,7 @@ function initAssetForm() {
       }
 
       cancelBtn.click();
-      loadAssets();
+      await loadAssets();
     } catch (err) {
       showToast('Error saving asset: ' + formatAssetSaveError(err), true);
     } finally {
@@ -2050,6 +2795,7 @@ function loadAllDashboardData() {
 document.addEventListener('DOMContentLoaded', () => {
   initAuth();
   initTabs();
+  initImageCropper();
   initInquiriesSearch();
   initPortfolioForm();
   initCatalogForm();

@@ -39,7 +39,7 @@
           <a href="contact.html" class="btn btn-solid btn-sm nav-cta-btn">Book Studio Visit</a>
         </nav>
 
-        <button class="nav-toggle" id="nav-toggle-btn" aria-label="Toggle Navigation Menu">
+        <button class="nav-toggle" id="nav-toggle-btn" type="button" aria-label="Toggle Navigation Menu" aria-expanded="false" aria-controls="primary-nav">
           <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="square">
             <line x1="3" y1="6" x2="21" y2="6"></line>
             <line x1="3" y1="12" x2="21" y2="12"></line>
@@ -58,7 +58,7 @@
         <div class="container">
           <div class="grid-2" style="align-items: stretch; gap: var(--space-xl);">
             <!-- Left Column: The Soul & Headline -->
-            <div style="display: flex; flex-direction: column; justify-content: center; padding-right: var(--space-md);">
+            <div class="split-col-text" style="display: flex; flex-direction: column; justify-content: center;">
               <span class="eyebrow">Studio Manifesto • July 2024</span>
               <h1 style="margin-bottom: var(--space-md); letter-spacing: -0.025em; line-height: 1.15;">
                 Great design is a promise.<br />
@@ -73,7 +73,7 @@
             </div>
 
             <!-- Right Column: Machine Spindle / Tool Carving Architectural Visual -->
-            <div style="background-color: var(--bg-surface-alt); border: 1px solid var(--color-stone-border); position: relative; min-height: 420px; display: flex; align-items: flex-end; padding: var(--space-lg); overflow: hidden;">
+            <div class="about-hero-visual">
               <!-- Architectural Machine Diagram Graphic -->
               <div style="position: absolute; inset: 0; background: linear-gradient(135deg, rgba(235, 232, 225, 0.4) 0%, rgba(44, 44, 44, 0.08) 100%);">
                 <svg width="100%" height="100%" viewBox="0 0 600 500" fill="none" preserveAspectRatio="xMidYMid slice" style="opacity: 0.35;">
@@ -105,7 +105,7 @@
               <div style="position: relative; z-index: 2; background-color: rgba(247, 247, 247, 0.95); backdrop-filter: blur(8px); border: 1px solid var(--color-stone-border); padding: var(--space-sm) var(--space-md); width: 100%;">
                 <span class="eyebrow" style="margin-bottom: 2px;">Spindle & Precision Head</span>
                 <p style="font-size: var(--text-2xs); color: var(--color-charcoal); margin: 0; line-height: 1.45;">
-                  Calibrated to 0.02mm repeatable mechanical tolerance. Translating digital sculpts into physical subtractive relief and additive resin topologies.
+                  Calibrated to 0.02mm precision. Turning custom digital sculpts into finely carved wood reliefs and high-detail 3D printed sculptures.
                 </p>
               </div>
             </div>
@@ -203,20 +203,20 @@
               </div>
             </div>
 
-            <!-- Architectural Blueprint Box -->
-            <div style="background-color: var(--bg-card); border: 1px solid var(--color-stone-border); padding: var(--space-lg); border-radius: 4px;">
-              <span class="eyebrow" style="color: #6B1326; margin-bottom: 2px;">Production Pipeline</span>
-              <h4 style="margin-bottom: var(--space-xs); font-size: var(--text-md);">Integrated Software & Machining Toolkit</h4>
+            <!-- Studio Process Box -->
+            <div class="intake-form-card">
+              <span class="eyebrow" style="color: #6B1326; margin-bottom: 2px;">How We Work</span>
+              <h4 style="margin-bottom: var(--space-xs); font-size: var(--text-md);">From Your Idea to Finished Piece</h4>
               <p style="font-size: var(--text-xs); line-height: 1.6; margin-bottom: var(--space-sm);">
-                We work from whatever you have, Pinterest photos, rough sketches, 3D files, or architectural CAD drawings, using our dedicated four-software pipeline:
+                We work from whatever you have, including inspiration photos, rough hand sketches, room measurements, or existing design references:
               </p>
               <ul style="font-size: var(--text-xs); line-height: 1.7; color: var(--color-charcoal-light); padding-left: 1.15rem; list-style-type: disc; margin-bottom: var(--space-sm);">
-                <li><strong>Digital Sculpting & 3D Modeling (ZBrush & Maya):</strong> Used for crafting custom resin figurines, lifelike portraits, and complex organic forms for 3D printing.</li>
-                <li><strong>Vector Drafting & Layout (CorelDRAW):</strong> Used for precision 2D Jali patterns, architectural layouts, and establishing exact cut boundaries.</li>
-                <li><strong>CAM & Relief Generation (ArtCAM):</strong> Used for converting 3D murals into precise G-code and managing multi-axis CNC routing on HDHMR and solid woods.</li>
+                <li><strong>Digital Sculpting & Preview:</strong> Shaping custom resin figurines, lifelike portraits, and sculptural forms on screen so you can review every angle before printing.</li>
+                <li><strong>Custom Pattern & Layout Planning:</strong> Preparing clean 2D jali patterns, signage layouts, and panel proportions tailored to your exact wall or frame sizes.</li>
+                <li><strong>Studio Fabrication & Hand Finishing:</strong> Carving multi-depth reliefs on HDHMR and solid hardwoods, followed by careful hand sanding, priming, and quality checks.</li>
               </ul>
               <div style="padding-top: var(--space-xs); border-top: 1px solid var(--color-stone-border); font-size: var(--text-2xs); color: #6B1326; font-weight: 600;">
-                Direct WhatsApp consultation with continuous 3D digital model approvals prior to machining.
+                Direct WhatsApp consultation with clear 3D visual previews and approvals prior to production.
               </div>
             </div>
           </div>
@@ -230,7 +230,7 @@
         <div class="container container-narrow">
           <div style="margin-bottom: var(--space-lg);">
             <span class="eyebrow">The Craftsmanship Philosophy</span>
-            <h2 style="font-size: clamp(2rem, 3.5vw, 2.5rem); margin-bottom: var(--space-md);">
+            <h2 style="margin-bottom: var(--space-md);">
               Built for the Detail-Obsessed.
             </h2>
           </div>
@@ -241,7 +241,7 @@
             </p>
 
             <p>
-              We share that exact obsession. Our singular motive is to bring the absolute purity of your concept into the physical world. From the first digital vertex in ZBrush or Maya to the final sanded surface, we ensure zero translation loss from screen to reality.
+              We share that exact obsession. Our singular motive is to bring the absolute purity of your concept into the physical world. From your very first sketch or inspiration photo to the final hand-sanded surface, we make sure every detail translates faithfully into the finished piece.
             </p>
           </div>
         </div>

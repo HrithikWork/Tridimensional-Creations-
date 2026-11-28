@@ -40,7 +40,7 @@
           <a href="contact.html" class="btn btn-solid btn-sm nav-cta-btn">Book Studio Visit</a>
         </nav>
 
-        <button class="nav-toggle" id="nav-toggle-btn" aria-label="Toggle Navigation Menu">
+        <button type="button" class="nav-toggle" id="nav-toggle-btn" aria-label="Toggle Navigation Menu" aria-expanded="false" aria-controls="primary-nav">
           <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="square">
             <line x1="3" y1="6" x2="21" y2="6"></line>
             <line x1="3" y1="12" x2="21" y2="12"></line>
@@ -62,7 +62,7 @@
 
           <div style="max-width: 840px;">
             <span class="eyebrow" id="gallery-category-eyebrow">Production Portfolio &bull; Bespoke Physical Works</span>
-            <h1 id="gallery-page-title" style="margin-bottom: var(--space-sm); font-size: clamp(2.2rem, 4.2vw, 3.25rem); font-weight: 800; color: #6B1326; letter-spacing: -0.015em;">
+            <h1 id="gallery-page-title" style="margin-bottom: var(--space-sm); font-weight: 800; color: #6B1326; letter-spacing: -0.015em;">
               Retail & Event Displays
             </h1>
             <p id="gallery-page-desc" class="text-lead" style="max-width: 760px; margin-bottom: 0;">
@@ -331,15 +331,15 @@
           </div>
 
           <!-- Bottom CTA Block to Consult Studio -->
-          <div style="margin-top: var(--space-3xl); background-color: var(--bg-card); border: 1px solid var(--color-stone-border); border-radius: 8px; padding: var(--space-xl); text-align: center; box-shadow: var(--shadow-subtle);">
+          <div style="margin-top: var(--space-3xl); background-color: var(--bg-card); border: 1px solid var(--color-stone-border); border-radius: 8px; padding: clamp(1.5rem, 4vw, 3.5rem); text-align: center; box-shadow: var(--shadow-subtle);">
             <span class="eyebrow">Have a Custom Project in Mind?</span>
-            <h2 style="font-size: clamp(1.8rem, 3.2vw, 2.5rem); margin-bottom: var(--space-xs); font-weight: 800;">
+            <h2 style="margin-bottom: var(--space-xs); font-weight: 800;">
               Bring Your Dimensions or Reference Image
             </h2>
             <p style="max-width: 620px; margin: 0 auto var(--space-lg); font-size: var(--text-sm); line-height: 1.65;">
               Whether you need a one-off statement piece for your home or a bulk production schedule for commercial architecture, our Guwahati engineering desk is ready to model and machine it.
             </p>
-            <div style="display: flex; gap: var(--space-sm); justify-content: center; flex-wrap: wrap;">
+            <div class="btn-group" style="justify-content: center;">
               <a href="contact.html" class="btn btn-solid">Request Fabrication Quote</a>
               <a href="catalog.html" class="btn btn-ghost">View Technical Specs</a>
             </div>
@@ -433,11 +433,11 @@
         };
 
         const descMap = {
-          'all': 'A curated photographic collection of custom physical commissions fabricated at our Guwahati atelier—featuring high-torque CNC carving, parametric wall relief claddings, and high-detail resin 3D printing.',
+          'all': 'A curated photographic collection of custom physical commissions fabricated at our Guwahati atelier, featuring precision CNC carving, textured wall relief claddings, and high-detail resin 3D printing.',
           'decor': 'Bespoke clocks, carved pooja room backdrops, intricate jali partitions, nameplates, and sculptural interior statement pieces tailored to your exact floor plan.',
           'furniture': 'Continuous wardrobe surface textures, carved main entrance door shutters, fluted cabinet panels, and organic parametric acoustic wave structures.',
           'retail': '3D corporate reception backdrops, chiseled signage, branded retail pedestals, and experiential commercial event centerpieces.',
-          'art': 'High-precision resin deity murti figurines, lifelike memorial portrait busts, and intricate collectibles digitally sculpted in ZBrush.'
+          'art': 'High-precision resin deity murti figurines, lifelike memorial portrait busts, and intricate custom collectibles sculpted in detail by our studio artists.'
         };
 
         const pageTitle = document.getElementById('gallery-page-title');

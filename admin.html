@@ -28,6 +28,15 @@
         --admin-info: #1B5E8C;
       }
 
+      *, *::before, *::after {
+        box-sizing: border-box;
+      }
+
+      html, body {
+        max-width: 100%;
+        overflow-x: clip;
+      }
+
       body {
         background-color: var(--admin-bg);
         color: var(--admin-text);
@@ -41,10 +50,12 @@
       .admin-topbar {
         background-color: #FFFFFF;
         border-bottom: 1px solid var(--admin-border);
-        padding: 0.85rem 1.75rem;
+        padding: 0.85rem clamp(16px, 4vw, 48px);
         display: flex;
         align-items: center;
         justify-content: space-between;
+        flex-wrap: wrap;
+        gap: 0.75rem 1.25rem;
         position: sticky;
         top: 0;
         z-index: 50;
@@ -57,11 +68,12 @@
         gap: 0.75rem;
         text-decoration: none;
         color: var(--admin-primary);
+        min-width: 0;
       }
 
       .admin-brand h1 {
         font-family: 'Playfair Display', Georgia, serif;
-        font-size: 1.25rem;
+        font-size: clamp(1.05rem, 2vw, 1.25rem);
         font-weight: 700;
         margin: 0;
         line-height: 1.2;
@@ -70,7 +82,7 @@
       .admin-brand span {
         font-family: 'Montserrat', sans-serif;
         font-size: 0.6875rem;
-        letter-spacing: 1.5px;
+        letter-spacing: 1.4px;
         text-transform: uppercase;
         color: var(--admin-muted);
         display: block;
@@ -79,12 +91,14 @@
       .admin-user-nav {
         display: flex;
         align-items: center;
-        gap: 1.25rem;
+        flex-wrap: wrap;
+        gap: 0.65rem 0.9rem;
       }
 
       .admin-user-pill {
         display: inline-flex;
         align-items: center;
+        min-height: 40px;
         gap: 0.5rem;
         font-size: 0.75rem;
         background: #FDF9FA;
@@ -93,6 +107,8 @@
         border-radius: 4px;
         color: var(--admin-primary);
         font-weight: 600;
+        max-width: 100%;
+        overflow-wrap: anywhere;
       }
 
       .admin-user-dot {
@@ -101,6 +117,7 @@
         border-radius: 50%;
         background-color: #2ECC71;
         box-shadow: 0 0 0 2px rgba(46, 204, 113, 0.2);
+        flex-shrink: 0;
       }
 
       /* Auth Gate Modal / Screen */
@@ -109,7 +126,7 @@
         display: flex;
         align-items: center;
         justify-content: center;
-        padding: 2rem 1rem;
+        padding: clamp(1.25rem, 4vw, 2.5rem) clamp(16px, 4vw, 32px);
       }
 
       .auth-card {
@@ -119,17 +136,17 @@
         box-shadow: 0 16px 40px rgba(107, 19, 38, 0.08);
         width: 100%;
         max-width: 440px;
-        padding: 2.5rem 2rem;
+        padding: clamp(1.5rem, 4vw, 2.5rem) clamp(1.25rem, 4vw, 2rem);
       }
 
       .auth-card-header {
         text-align: center;
-        margin-bottom: 2rem;
+        margin-bottom: 1.75rem;
       }
 
       .auth-card-header h2 {
         font-family: 'Playfair Display', Georgia, serif;
-        font-size: 1.75rem;
+        font-size: clamp(1.45rem, 3vw, 1.75rem);
         color: var(--admin-primary);
         margin: 0 0 0.5rem 0;
       }
@@ -138,26 +155,29 @@
         font-size: 0.8125rem;
         color: var(--admin-muted);
         margin: 0;
+        line-height: 1.55;
       }
 
       /* Master Tabs Navigation */
       .admin-tabs-nav {
         display: flex;
-        gap: 0.5rem;
+        gap: 0.35rem;
         border-bottom: 1px solid var(--admin-border);
-        padding: 0 1.75rem;
+        padding: 0 clamp(16px, 4vw, 48px);
         background-color: #FFFFFF;
         overflow-x: auto;
+        -webkit-overflow-scrolling: touch;
       }
 
       .admin-tab-btn {
         background: none;
         border: none;
-        padding: 1rem 1.25rem;
+        min-height: 48px;
+        padding: 0.85rem 1.1rem;
         font-family: 'Montserrat', sans-serif;
         font-size: 0.8125rem;
         font-weight: 600;
-        letter-spacing: 0.5px;
+        letter-spacing: 0.4px;
         color: var(--admin-muted);
         cursor: pointer;
         display: inline-flex;
@@ -166,6 +186,7 @@
         border-bottom: 3px solid transparent;
         transition: all 0.2s ease;
         white-space: nowrap;
+        flex-shrink: 0;
       }
 
       .admin-tab-btn:hover {
@@ -190,9 +211,10 @@
 
       /* Admin Content Layout */
       .admin-main-container {
-        max-width: 1440px;
+        width: 100%;
+        max-width: 1320px;
         margin: 0 auto;
-        padding: 2rem 1.75rem;
+        padding: clamp(1.25rem, 3vw, 2rem) clamp(16px, 4vw, 48px);
       }
 
       .admin-tab-pane {
@@ -214,32 +236,54 @@
         background-color: #FFFFFF;
         border: 1px solid var(--admin-border);
         border-radius: 6px;
-        padding: 1.75rem;
-        margin-bottom: 2rem;
+        padding: clamp(1rem, 2.5vw, 1.75rem);
+        margin-bottom: clamp(1.25rem, 3vw, 2rem);
         box-shadow: 0 2px 8px rgba(0, 0, 0, 0.02);
+        min-width: 0;
       }
 
       .admin-panel-title-bar {
         display: flex;
         align-items: center;
         justify-content: space-between;
+        flex-wrap: wrap;
+        gap: 0.85rem 1rem;
         margin-bottom: 1.5rem;
-        padding-bottom: 0.75rem;
+        padding-bottom: 0.85rem;
         border-bottom: 1px solid var(--admin-border);
+      }
+
+      .admin-panel-title-bar > div:first-child {
+        min-width: 0;
+        flex: 1 1 260px;
       }
 
       .admin-panel-title-bar h3 {
         font-family: 'Playfair Display', Georgia, serif;
-        font-size: 1.35rem;
+        font-size: clamp(1.15rem, 2.2vw, 1.35rem);
         color: var(--admin-primary);
         margin: 0;
+        line-height: 1.3;
+      }
+
+      .admin-panel-actions {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 0.5rem;
+        align-items: center;
+      }
+
+      .admin-search-input {
+        width: 100%;
+        min-width: 0;
+        max-width: 280px;
       }
 
       /* Drag & Drop File Zone */
       .drop-zone {
         border: 2px dashed var(--admin-border);
         border-radius: 6px;
-        padding: 1.75rem 1.25rem;
+        padding: clamp(1.1rem, 3vw, 1.75rem) clamp(0.85rem, 2.5vw, 1.25rem);
         text-align: center;
         background-color: #FAF8F8;
         cursor: pointer;
@@ -273,6 +317,7 @@
       .preview-thumbnail-wrap {
         display: none;
         align-items: center;
+        flex-wrap: wrap;
         gap: 1rem;
         padding: 0.75rem;
         background: #FFFFFF;
@@ -287,19 +332,17 @@
         object-fit: cover;
         border-radius: 4px;
         border: 1px solid var(--admin-border);
+        flex-shrink: 0;
       }
 
-      /* Form Controls */
-      .form-grid-2 {
-        display: grid;
-        grid-template-columns: repeat(2, 1fr);
-        gap: 1.25rem;
-      }
-
+      /* Responsive Form Grids:
+         - .form-grid-2: 1 col <900px, 2 cols >=900px
+         - .form-grid-3: 1 col <640px, 2 cols 640px-1023px, 3 cols >=1024px */
+      .form-grid-2,
       .form-grid-3 {
         display: grid;
-        grid-template-columns: repeat(3, 1fr);
-        gap: 1.25rem;
+        grid-template-columns: minmax(0, 1fr);
+        gap: 1.1rem 1.25rem;
       }
 
       .admin-form-group {
@@ -307,6 +350,7 @@
         flex-direction: column;
         gap: 0.35rem;
         margin-bottom: 1rem;
+        min-width: 0;
       }
 
       .admin-label {
@@ -318,9 +362,11 @@
       }
 
       .admin-input, .admin-select, .admin-textarea {
+        width: 100%;
+        min-height: 44px;
         font-family: 'Montserrat', sans-serif;
         font-size: 0.875rem;
-        padding: 0.7rem 0.85rem;
+        padding: 0.65rem 0.85rem;
         border: 1px solid var(--admin-border);
         border-radius: 4px;
         background-color: #FFFFFF;
@@ -336,7 +382,7 @@
 
       .admin-textarea {
         resize: vertical;
-        min-height: 90px;
+        min-height: 96px;
         line-height: 1.5;
       }
 
@@ -345,17 +391,20 @@
         display: inline-flex;
         align-items: center;
         justify-content: center;
+        min-height: 44px;
         gap: 0.45rem;
         font-family: 'Montserrat', sans-serif;
         font-size: 0.8125rem;
         font-weight: 700;
         letter-spacing: 0.5px;
-        padding: 0.75rem 1.35rem;
+        padding: 0.65rem 1.25rem;
         border-radius: 4px;
         cursor: pointer;
         border: none;
         text-decoration: none;
         transition: all 0.2s ease;
+        white-space: nowrap;
+        flex-shrink: 0;
       }
 
       .admin-btn-primary {
@@ -381,8 +430,10 @@
       }
 
       .admin-btn-sm {
-        padding: 0.4rem 0.75rem;
+        min-height: 40px;
+        padding: 0.45rem 0.85rem;
         font-size: 0.75rem;
+        white-space: nowrap;
       }
 
       .admin-btn-danger {
@@ -405,10 +456,12 @@
         background-color: #1EBE5D;
       }
 
-      /* Data Tables */
+      /* Data Tables with Smooth Horizontal Touch Scroll */
       .admin-table-wrapper {
         width: 100%;
+        max-width: 100%;
         overflow-x: auto;
+        -webkit-overflow-scrolling: touch;
         border: 1px solid var(--admin-border);
         border-radius: 6px;
         background-color: #FFFFFF;
@@ -416,9 +469,14 @@
 
       .admin-table {
         width: 100%;
+        min-width: 820px;
         border-collapse: collapse;
         font-size: 0.8125rem;
         text-align: left;
+      }
+
+      #inquiries-table {
+        min-width: 1140px;
       }
 
       .admin-table th {
@@ -439,6 +497,23 @@
         vertical-align: middle;
       }
 
+      .admin-table td:last-child {
+        white-space: nowrap;
+      }
+
+      .admin-table td:last-child > div {
+        display: inline-flex !important;
+        flex-wrap: nowrap;
+        align-items: center;
+        gap: 0.45rem;
+        white-space: nowrap;
+      }
+
+      .admin-table .admin-btn,
+      .admin-table .admin-select {
+        white-space: nowrap;
+      }
+
       .admin-table tr:hover td {
         background-color: #FCF9FA;
       }
@@ -452,6 +527,7 @@
         font-weight: 700;
         text-transform: uppercase;
         letter-spacing: 0.5px;
+        white-space: nowrap;
       }
 
       .status-new { background-color: #E8F4FD; color: #1B5E8C; }
@@ -466,14 +542,16 @@
         border-radius: 3px;
         background: #F0E2E5;
         color: var(--admin-primary);
+        white-space: nowrap;
       }
 
       /* Feedback Toast */
       .admin-toast {
         position: fixed;
-        bottom: 24px;
-        right: 24px;
-        padding: 1rem 1.5rem;
+        bottom: 20px;
+        right: 20px;
+        max-width: calc(100vw - 32px);
+        padding: 0.9rem 1.35rem;
         background-color: var(--admin-primary);
         color: #FFFFFF;
         border-radius: 6px;
@@ -490,15 +568,322 @@
         to { transform: translateY(0); opacity: 1; }
       }
 
-      @media (max-width: 900px) {
-        .form-grid-2, .form-grid-3 {
-          grid-template-columns: 1fr;
+      @media (min-width: 640px) {
+        .form-grid-3 {
+          grid-template-columns: repeat(2, minmax(0, 1fr));
         }
-        .admin-topbar {
-          flex-direction: column;
-          gap: 0.75rem;
-          align-items: flex-start;
+      }
+
+      @media (min-width: 900px) {
+        .form-grid-2 {
+          grid-template-columns: repeat(2, minmax(0, 1fr));
         }
+      }
+
+      @media (min-width: 1024px) {
+        .form-grid-3 {
+          grid-template-columns: repeat(3, minmax(0, 1fr));
+        }
+      }
+
+      @media (max-width: 639px) {
+        .admin-panel-actions {
+          width: 100%;
+        }
+        .admin-search-input {
+          max-width: 100%;
+          flex: 1 1 180px;
+        }
+        .admin-toast {
+          left: 16px;
+          right: 16px;
+          bottom: 16px;
+          text-align: center;
+        }
+      }
+
+      /* Dropzone & Slot Cropper Controls */
+      .drop-zone-preview-actions {
+        display: flex;
+        align-items: center;
+        gap: 0.4rem;
+        flex-shrink: 0;
+        flex-wrap: wrap;
+      }
+
+      .slot-card-actions {
+        display: flex;
+        align-items: center;
+        gap: 0.45rem;
+        flex-wrap: wrap;
+      }
+
+      .slot-card-actions .slot-upload-btn {
+        flex: 1 1 150px;
+      }
+
+      .slot-crop-status {
+        font-size: 0.6875rem;
+        color: var(--admin-success);
+        font-weight: 600;
+        line-height: 1.35;
+      }
+
+      /* Interactive Image Cropper Modal */
+      .crop-modal-backdrop {
+        position: fixed;
+        inset: 0;
+        background: rgba(24, 12, 15, 0.76);
+        backdrop-filter: blur(4px);
+        z-index: 10000;
+        display: none;
+        align-items: center;
+        justify-content: center;
+        padding: clamp(12px, 3vw, 24px);
+      }
+
+      .crop-modal-backdrop.is-open {
+        display: flex;
+      }
+
+      .crop-modal-card {
+        background: #FFFFFF;
+        border: 1px solid var(--admin-border);
+        border-radius: 8px;
+        box-shadow: 0 24px 64px rgba(0, 0, 0, 0.35);
+        width: 100%;
+        max-width: 860px;
+        max-height: calc(100vh - 24px);
+        display: flex;
+        flex-direction: column;
+        overflow: hidden;
+      }
+
+      .crop-modal-header {
+        display: flex;
+        align-items: flex-start;
+        justify-content: space-between;
+        gap: 1rem;
+        padding: 1rem 1.25rem;
+        border-bottom: 1px solid var(--admin-border);
+        background: #FCF9FA;
+      }
+
+      .crop-modal-header h3 {
+        font-family: 'Playfair Display', Georgia, serif;
+        font-size: clamp(1.1rem, 2.2vw, 1.35rem);
+        color: var(--admin-primary);
+        margin: 0 0 0.2rem 0;
+        line-height: 1.2;
+      }
+
+      .crop-modal-meta {
+        font-size: 0.75rem;
+        color: var(--admin-muted);
+        margin: 0;
+        line-height: 1.45;
+      }
+
+      .crop-modal-close {
+        background: transparent;
+        border: 1px solid var(--admin-border);
+        color: var(--admin-text);
+        border-radius: 4px;
+        width: 36px;
+        height: 36px;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        cursor: pointer;
+        flex-shrink: 0;
+        font-size: 1.25rem;
+        line-height: 1;
+      }
+
+      .crop-modal-close:hover {
+        background: #F4E9EC;
+        border-color: var(--admin-primary);
+        color: var(--admin-primary);
+      }
+
+      .crop-modal-body {
+        padding: 1rem 1.25rem;
+        display: flex;
+        flex-direction: column;
+        gap: 0.9rem;
+        overflow-y: auto;
+      }
+
+      .crop-stage {
+        position: relative;
+        width: 100%;
+        height: clamp(240px, 48vh, 430px);
+        background-color: #181113;
+        background-image:
+          linear-gradient(45deg, #241B1D 25%, transparent 25%),
+          linear-gradient(-45deg, #241B1D 25%, transparent 25%),
+          linear-gradient(45deg, transparent 75%, #241B1D 75%),
+          linear-gradient(-45deg, transparent 75%, #241B1D 75%);
+        background-size: 20px 20px;
+        background-position: 0 0, 0 10px, 10px -10px, -10px 0;
+        border-radius: 6px;
+        overflow: hidden;
+        cursor: grab;
+        touch-action: none;
+        user-select: none;
+        outline: none;
+      }
+
+      .crop-stage.is-dragging {
+        cursor: grabbing;
+      }
+
+      .crop-stage-img {
+        position: absolute;
+        top: 0;
+        left: 0;
+        transform-origin: 0 0;
+        max-width: none !important;
+        max-height: none !important;
+        width: auto;
+        height: auto;
+        user-select: none;
+        -webkit-user-drag: none;
+        pointer-events: none;
+        display: block;
+      }
+
+      .crop-frame-box {
+        position: absolute;
+        top: 50%;
+        left: 50%;
+        transform: translate(-50%, -50%);
+        border: 2px solid #FFFFFF;
+        box-shadow: 0 0 0 9999px rgba(18, 10, 12, 0.7);
+        pointer-events: none;
+        z-index: 2;
+      }
+
+      .crop-frame-box::before,
+      .crop-frame-box::after {
+        content: '';
+        position: absolute;
+        inset: 0;
+        pointer-events: none;
+      }
+
+      .crop-frame-box::before {
+        background-image:
+          linear-gradient(to right, rgba(255, 255, 255, 0.32) 1px, transparent 1px),
+          linear-gradient(to bottom, rgba(255, 255, 255, 0.32) 1px, transparent 1px);
+        background-size: 33.3333% 33.3333%;
+        background-position: -1px -1px;
+      }
+
+      .crop-frame-badge {
+        position: absolute;
+        top: 8px;
+        left: 8px;
+        background: rgba(107, 19, 38, 0.9);
+        color: #FFFFFF;
+        font-size: 0.65rem;
+        font-weight: 700;
+        letter-spacing: 0.08em;
+        text-transform: uppercase;
+        padding: 3px 8px;
+        border-radius: 3px;
+        pointer-events: none;
+        white-space: nowrap;
+      }
+
+      .crop-controls-bar {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: 0.75rem 1rem;
+        padding: 0.75rem 0.95rem;
+        background: #FAF7F8;
+        border: 1px solid var(--admin-border);
+        border-radius: 6px;
+      }
+
+      .crop-zoom-group {
+        display: flex;
+        align-items: center;
+        gap: 0.5rem;
+        flex: 1 1 240px;
+      }
+
+      .crop-zoom-group label {
+        font-size: 0.72rem;
+        font-weight: 700;
+        text-transform: uppercase;
+        letter-spacing: 0.06em;
+        color: var(--admin-primary);
+        white-space: nowrap;
+      }
+
+      .crop-zoom-slider {
+        flex: 1;
+        min-width: 110px;
+        accent-color: var(--admin-primary);
+        cursor: pointer;
+      }
+
+      .crop-zoom-val {
+        font-size: 0.75rem;
+        font-weight: 700;
+        color: var(--admin-text);
+        min-width: 42px;
+        text-align: right;
+        font-variant-numeric: tabular-nums;
+      }
+
+      .crop-tools-group {
+        display: flex;
+        align-items: center;
+        gap: 0.5rem;
+        flex-wrap: wrap;
+      }
+
+      .crop-format-select {
+        min-height: 36px;
+        padding: 0.3rem 0.6rem;
+        font-size: 0.75rem;
+        font-family: 'Montserrat', sans-serif;
+        border: 1px solid var(--admin-border);
+        border-radius: 4px;
+        background: #FFFFFF;
+        color: var(--admin-text);
+      }
+
+      .crop-hint-text {
+        font-size: 0.72rem;
+        color: var(--admin-muted);
+        margin: 0;
+        display: flex;
+        justify-content: space-between;
+        flex-wrap: wrap;
+        gap: 0.5rem;
+      }
+
+      .crop-modal-footer {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        flex-wrap: wrap;
+        gap: 0.6rem;
+        padding: 0.9rem 1.25rem;
+        border-top: 1px solid var(--admin-border);
+        background: #FCF9FA;
+      }
+
+      .crop-modal-footer-right {
+        display: flex;
+        align-items: center;
+        flex-wrap: wrap;
+        gap: 0.6rem;
       }
     </style>
   </head>
@@ -663,13 +1048,12 @@
                   Live submissions from <code>product.html</code> (Quote Specifications) and <code>contact.html</code> (Studio Appointments).
                 </p>
               </div>
-              <div style="display: flex; gap: 0.5rem; align-items: center;">
+              <div class="admin-panel-actions">
                 <input 
                   type="text" 
                   id="inquiries-search" 
-                  class="admin-input" 
+                  class="admin-input admin-search-input" 
                   placeholder="Search by client, phone, or email..." 
-                  style="width: 260px;" 
                 />
                 <button id="refresh-inquiries-btn" class="admin-btn admin-btn-secondary admin-btn-sm">
                   Refresh
@@ -727,7 +1111,7 @@
 
               <!-- Drag & Drop Zone -->
               <div class="drop-zone" id="portfolio-drop-zone">
-                <input type="file" id="portfolio-file-input" accept="image/*" style="display: none;" />
+                <input type="file" id="portfolio-file-input" accept="image/jpeg,image/png,image/webp,image/*" style="display: none;" />
                 <div class="drop-zone-icon">
                   <svg width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
                     <rect x="3" y="3" width="18" height="18" rx="2" ry="2"></rect>
@@ -740,9 +1124,13 @@
 
                 <div class="preview-thumbnail-wrap" id="portfolio-preview-wrap">
                   <img src="" alt="Preview" class="preview-thumbnail-img" id="portfolio-preview-img" />
-                  <div style="text-align: left;">
-                    <span id="portfolio-preview-name" style="font-size: 0.75rem; font-weight: 600; display: block;"></span>
+                  <div style="text-align: left; flex: 1; min-width: 0;">
+                    <span id="portfolio-preview-name" style="font-size: 0.75rem; font-weight: 600; display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;"></span>
                     <span id="portfolio-preview-status" style="font-size: 0.6875rem; color: var(--admin-success);">Ready to upload</span>
+                  </div>
+                  <div class="drop-zone-preview-actions">
+                    <button type="button" class="admin-btn admin-btn-secondary admin-btn-sm drop-zone-crop-btn" data-crop-key="portfolio" style="min-height: 34px; padding: 0.3rem 0.65rem; display: none;">Crop / Adjust</button>
+                    <button type="button" class="admin-btn admin-btn-danger admin-btn-sm drop-zone-clear-btn" data-clear-key="portfolio" style="min-height: 34px; padding: 0.3rem 0.65rem;">Clear</button>
                   </div>
                 </div>
               </div>
@@ -802,7 +1190,7 @@
           <div class="admin-panel">
             <div class="admin-panel-title-bar">
               <h3>Live Portfolio Records (<span id="portfolio-count-label">0</span>)</h3>
-              <input type="text" id="portfolio-search" class="admin-input" placeholder="Filter portfolio..." style="width: 220px;" />
+              <input type="text" id="portfolio-search" class="admin-input admin-search-input" placeholder="Filter portfolio..." />
             </div>
 
             <div class="admin-table-wrapper">
@@ -841,7 +1229,7 @@
                   Target bucket: <code>catalog-images</code>. Governs <code>catalog.html</code> and detailed technical specification pages.
                 </p>
               </div>
-              <div style="display: flex; gap: 0.5rem;">
+              <div class="admin-panel-actions">
                 <button id="seed-catalog-btn" class="admin-btn admin-btn-secondary admin-btn-sm">
                   Seed 18 Default Catalog Products
                 </button>
@@ -854,14 +1242,9 @@
             <form id="catalog-form">
               <input type="hidden" id="catalog-edit-id" value="" />
 
-              <div class="admin-form-group" style="margin-bottom: 1rem;">
-                <label class="admin-label" for="capabilityPreviewInput">Category / Capability Preview Card Image (<code>catalog-images</code>)</label>
-                <input type="file" id="capabilityPreviewInput" accept="image/*" class="admin-input" />
-              </div>
-
               <!-- Drag & Drop Zone -->
               <div class="drop-zone" id="catalog-drop-zone">
-                <input type="file" id="catalog-file-input" accept="image/*" style="display: none;" />
+                <input type="file" id="catalog-file-input" accept="image/jpeg,image/png,image/webp,image/*" style="display: none;" />
                 <div class="drop-zone-icon">
                   <svg width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
                     <path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"></path>
@@ -874,9 +1257,13 @@
 
                 <div class="preview-thumbnail-wrap" id="catalog-preview-wrap">
                   <img src="" alt="Preview" class="preview-thumbnail-img" id="catalog-preview-img" />
-                  <div style="text-align: left;">
-                    <span id="catalog-preview-name" style="font-size: 0.75rem; font-weight: 600; display: block;"></span>
+                  <div style="text-align: left; flex: 1; min-width: 0;">
+                    <span id="catalog-preview-name" style="font-size: 0.75rem; font-weight: 600; display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;"></span>
                     <span id="catalog-preview-status" style="font-size: 0.6875rem; color: var(--admin-success);">Ready to upload</span>
+                  </div>
+                  <div class="drop-zone-preview-actions">
+                    <button type="button" class="admin-btn admin-btn-secondary admin-btn-sm drop-zone-crop-btn" data-crop-key="catalog" style="min-height: 34px; padding: 0.3rem 0.65rem; display: none;">Crop / Adjust</button>
+                    <button type="button" class="admin-btn admin-btn-danger admin-btn-sm drop-zone-clear-btn" data-clear-key="catalog" style="min-height: 34px; padding: 0.3rem 0.65rem;">Clear</button>
                   </div>
                 </div>
               </div>
@@ -892,7 +1279,7 @@
                   <select id="catalog-category" class="admin-select" required>
                     <option value="2D CNC Router Works">2D CNC Router Works</option>
                     <option value="3D CNC Router Works (Depth, Relief & Contours)">3D CNC Router Works (Depth, Relief & Contours)</option>
-                    <option value="3D Printing (Additive Manufacturing)">3D Printing (Additive Manufacturing)</option>
+                    <option value="3D Printing (Additive Manufacturing)">Precision 3D Printing &amp; Custom Sculptures</option>
                   </select>
                 </div>
 
@@ -953,7 +1340,7 @@
           <div class="admin-panel">
             <div class="admin-panel-title-bar">
               <h3>Fabrication Capabilities (<span id="catalog-count-label">0</span>)</h3>
-              <input type="text" id="catalog-search" class="admin-input" placeholder="Filter capabilities..." style="width: 220px;" />
+              <input type="text" id="catalog-search" class="admin-input admin-search-input" placeholder="Filter capabilities..." />
             </div>
 
             <div class="admin-table-wrapper">
@@ -1000,11 +1387,6 @@
             <form id="blog-form">
               <input type="hidden" id="blog-edit-id" value="" />
 
-              <div class="admin-form-group" style="margin-bottom: 1rem;">
-                <label class="admin-label" for="blogCoverInput">Blog Cover / Preview Image</label>
-                <input type="file" id="blogCoverInput" accept="image/*" class="admin-input" />
-              </div>
-
               <!-- Dedicated Blog Cover Image File Uploader -->
               <div class="admin-form-group" style="margin-bottom: 1.25rem;">
                 <label class="admin-label" for="blog-file-input">Dedicated Blog Cover Image Uploader (<code>blog-images</code> &rarr; <code>cover_image_url</code>)</label>
@@ -1018,14 +1400,18 @@
                   <div class="drop-zone-text">Click or drag editorial cover photograph here</div>
                   <div class="drop-zone-sub" style="margin-bottom: 0.75rem;">Uploads directly to <code>blog-images</code> bucket (PNG, JPG, WEBP • 16:9 recommended)</div>
                   <div style="display: flex; justify-content: center;">
-                    <input type="file" id="blog-file-input" accept="image/*" class="admin-input" style="max-width: 340px; padding: 0.4rem 0.6rem; font-size: 0.75rem; background: #FFFFFF;" onclick="event.stopPropagation();" />
+                    <input type="file" id="blog-file-input" accept="image/jpeg,image/png,image/webp,image/*" class="admin-input" style="max-width: 340px; padding: 0.4rem 0.6rem; font-size: 0.75rem; background: #FFFFFF;" />
                   </div>
 
                   <div class="preview-thumbnail-wrap" id="blog-preview-wrap">
                     <img src="" alt="Blog Cover Preview" class="preview-thumbnail-img" id="blog-preview-img" />
-                    <div style="text-align: left;">
-                      <span id="blog-preview-name" style="font-size: 0.75rem; font-weight: 600; display: block;"></span>
+                    <div style="text-align: left; flex: 1; min-width: 0;">
+                      <span id="blog-preview-name" style="font-size: 0.75rem; font-weight: 600; display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;"></span>
                       <span id="blog-preview-status" style="font-size: 0.6875rem; color: var(--admin-success);">Ready to upload to blog-images</span>
+                    </div>
+                    <div class="drop-zone-preview-actions">
+                      <button type="button" class="admin-btn admin-btn-secondary admin-btn-sm drop-zone-crop-btn" data-crop-key="blog" style="min-height: 34px; padding: 0.3rem 0.65rem; display: none;">Crop / Adjust</button>
+                      <button type="button" class="admin-btn admin-btn-danger admin-btn-sm drop-zone-clear-btn" data-clear-key="blog" style="min-height: 34px; padding: 0.3rem 0.65rem;">Clear</button>
                     </div>
                   </div>
                 </div>
@@ -1131,109 +1517,133 @@
               <!-- Slot 1: Home Category Card 1 -->
               <div class="static-slot-card" data-slot-section="home-app-decor" data-slot-page="home" style="border: 1px solid var(--admin-border); border-radius: 6px; padding: 1rem; background: #FAF8F8; display: flex; flex-direction: column; gap: 0.65rem;">
                 <div style="display: flex; justify-content: space-between; align-items: center;">
-                  <span class="source-badge">Homepage Card 01</span>
+                  <span class="source-badge">Homepage Card 01 • 3:4</span>
                   <code style="font-size: 0.6875rem;">home-app-decor</code>
                 </div>
                 <strong style="font-size: 0.875rem; color: var(--admin-primary);">Custom Home Decor Preview</strong>
-                <div style="height: 130px; border: 1px solid var(--admin-border); border-radius: 4px; background: #FFFFFF; overflow: hidden; display: flex; align-items: center; justify-content: center;">
-                  <img id="slot-preview-home-app-decor" src="" alt="Custom Home Decor Preview" style="width: 100%; height: 100%; object-fit: cover; display: none;" />
+                <div style="height: 140px; border: 1px solid var(--admin-border); border-radius: 4px; background: #FFFFFF; overflow: hidden; display: flex; align-items: center; justify-content: center;">
+                  <img id="slot-preview-home-app-decor" src="" alt="Custom Home Decor Preview" style="width: 100%; height: 100%; object-fit: contain; display: none;" />
                   <span id="slot-empty-home-app-decor" style="font-size: 0.75rem; color: var(--admin-muted);">Default SVG graphic active</span>
                 </div>
                 <label class="admin-label" for="slot-file-home-app-decor" style="font-size: 0.6875rem;">Upload Card Image (<code>site-assets</code>)</label>
-                <input type="file" id="slot-file-home-app-decor" accept="image/*" class="admin-input slot-file-input" style="padding: 0.4rem; font-size: 0.75rem;" />
-                <button type="button" class="admin-btn admin-btn-primary admin-btn-sm slot-upload-btn" data-slot-section="home-app-decor" data-slot-page="home" data-slot-title="Custom Home Decor Preview" data-slot-order="1">
-                  Upload &amp; Save Card 01
-                </button>
+                <input type="file" id="slot-file-home-app-decor" accept="image/jpeg,image/png,image/webp,image/*" class="admin-input slot-file-input" style="padding: 0.4rem; font-size: 0.75rem;" />
+                <span id="slot-status-home-app-decor" class="slot-crop-status" style="display: none;"></span>
+                <div class="slot-card-actions">
+                  <button type="button" class="admin-btn admin-btn-secondary admin-btn-sm slot-crop-btn" data-slot-section="home-app-decor" style="display: none;">Crop / Adjust</button>
+                  <button type="button" class="admin-btn admin-btn-primary admin-btn-sm slot-upload-btn" data-slot-section="home-app-decor" data-slot-page="home" data-slot-title="Custom Home Decor Preview" data-slot-order="1">
+                    Upload &amp; Save Card 01
+                  </button>
+                </div>
               </div>
 
               <!-- Slot 2: Home Category Card 2 -->
               <div class="static-slot-card" data-slot-section="home-app-furniture" data-slot-page="home" style="border: 1px solid var(--admin-border); border-radius: 6px; padding: 1rem; background: #FAF8F8; display: flex; flex-direction: column; gap: 0.65rem;">
                 <div style="display: flex; justify-content: space-between; align-items: center;">
-                  <span class="source-badge">Homepage Card 02</span>
+                  <span class="source-badge">Homepage Card 02 • 3:4</span>
                   <code style="font-size: 0.6875rem;">home-app-furniture</code>
                 </div>
                 <strong style="font-size: 0.875rem; color: var(--admin-primary);">Furniture &amp; Woodworking Preview</strong>
-                <div style="height: 130px; border: 1px solid var(--admin-border); border-radius: 4px; background: #FFFFFF; overflow: hidden; display: flex; align-items: center; justify-content: center;">
-                  <img id="slot-preview-home-app-furniture" src="" alt="Furniture & Woodworking Preview" style="width: 100%; height: 100%; object-fit: cover; display: none;" />
+                <div style="height: 140px; border: 1px solid var(--admin-border); border-radius: 4px; background: #FFFFFF; overflow: hidden; display: flex; align-items: center; justify-content: center;">
+                  <img id="slot-preview-home-app-furniture" src="" alt="Furniture & Woodworking Preview" style="width: 100%; height: 100%; object-fit: contain; display: none;" />
                   <span id="slot-empty-home-app-furniture" style="font-size: 0.75rem; color: var(--admin-muted);">Default SVG graphic active</span>
                 </div>
                 <label class="admin-label" for="slot-file-home-app-furniture" style="font-size: 0.6875rem;">Upload Card Image (<code>site-assets</code>)</label>
-                <input type="file" id="slot-file-home-app-furniture" accept="image/*" class="admin-input slot-file-input" style="padding: 0.4rem; font-size: 0.75rem;" />
-                <button type="button" class="admin-btn admin-btn-primary admin-btn-sm slot-upload-btn" data-slot-section="home-app-furniture" data-slot-page="home" data-slot-title="Furniture & Woodworking Preview" data-slot-order="2">
-                  Upload &amp; Save Card 02
-                </button>
+                <input type="file" id="slot-file-home-app-furniture" accept="image/jpeg,image/png,image/webp,image/*" class="admin-input slot-file-input" style="padding: 0.4rem; font-size: 0.75rem;" />
+                <span id="slot-status-home-app-furniture" class="slot-crop-status" style="display: none;"></span>
+                <div class="slot-card-actions">
+                  <button type="button" class="admin-btn admin-btn-secondary admin-btn-sm slot-crop-btn" data-slot-section="home-app-furniture" style="display: none;">Crop / Adjust</button>
+                  <button type="button" class="admin-btn admin-btn-primary admin-btn-sm slot-upload-btn" data-slot-section="home-app-furniture" data-slot-page="home" data-slot-title="Furniture & Woodworking Preview" data-slot-order="2">
+                    Upload &amp; Save Card 02
+                  </button>
+                </div>
               </div>
 
               <!-- Slot 3: Home Category Card 3 -->
               <div class="static-slot-card" data-slot-section="home-app-retail" data-slot-page="home" style="border: 1px solid var(--admin-border); border-radius: 6px; padding: 1rem; background: #FAF8F8; display: flex; flex-direction: column; gap: 0.65rem;">
                 <div style="display: flex; justify-content: space-between; align-items: center;">
-                  <span class="source-badge">Homepage Card 03</span>
+                  <span class="source-badge">Homepage Card 03 • 3:4</span>
                   <code style="font-size: 0.6875rem;">home-app-retail</code>
                 </div>
                 <strong style="font-size: 0.875rem; color: var(--admin-primary);">Retail &amp; Event Displays Preview</strong>
-                <div style="height: 130px; border: 1px solid var(--admin-border); border-radius: 4px; background: #FFFFFF; overflow: hidden; display: flex; align-items: center; justify-content: center;">
-                  <img id="slot-preview-home-app-retail" src="" alt="Retail & Event Displays Preview" style="width: 100%; height: 100%; object-fit: cover; display: none;" />
+                <div style="height: 140px; border: 1px solid var(--admin-border); border-radius: 4px; background: #FFFFFF; overflow: hidden; display: flex; align-items: center; justify-content: center;">
+                  <img id="slot-preview-home-app-retail" src="" alt="Retail & Event Displays Preview" style="width: 100%; height: 100%; object-fit: contain; display: none;" />
                   <span id="slot-empty-home-app-retail" style="font-size: 0.75rem; color: var(--admin-muted);">Default SVG graphic active</span>
                 </div>
                 <label class="admin-label" for="slot-file-home-app-retail" style="font-size: 0.6875rem;">Upload Card Image (<code>site-assets</code>)</label>
-                <input type="file" id="slot-file-home-app-retail" accept="image/*" class="admin-input slot-file-input" style="padding: 0.4rem; font-size: 0.75rem;" />
-                <button type="button" class="admin-btn admin-btn-primary admin-btn-sm slot-upload-btn" data-slot-section="home-app-retail" data-slot-page="home" data-slot-title="Retail & Event Displays Preview" data-slot-order="3">
-                  Upload &amp; Save Card 03
-                </button>
+                <input type="file" id="slot-file-home-app-retail" accept="image/jpeg,image/png,image/webp,image/*" class="admin-input slot-file-input" style="padding: 0.4rem; font-size: 0.75rem;" />
+                <span id="slot-status-home-app-retail" class="slot-crop-status" style="display: none;"></span>
+                <div class="slot-card-actions">
+                  <button type="button" class="admin-btn admin-btn-secondary admin-btn-sm slot-crop-btn" data-slot-section="home-app-retail" style="display: none;">Crop / Adjust</button>
+                  <button type="button" class="admin-btn admin-btn-primary admin-btn-sm slot-upload-btn" data-slot-section="home-app-retail" data-slot-page="home" data-slot-title="Retail & Event Displays Preview" data-slot-order="3">
+                    Upload &amp; Save Card 03
+                  </button>
+                </div>
               </div>
 
               <!-- Slot 4: Home Category Card 4 -->
               <div class="static-slot-card" data-slot-section="home-app-art" data-slot-page="home" style="border: 1px solid var(--admin-border); border-radius: 6px; padding: 1rem; background: #FAF8F8; display: flex; flex-direction: column; gap: 0.65rem;">
                 <div style="display: flex; justify-content: space-between; align-items: center;">
-                  <span class="source-badge">Homepage Card 04</span>
+                  <span class="source-badge">Homepage Card 04 • 3:4</span>
                   <code style="font-size: 0.6875rem;">home-app-art</code>
                 </div>
                 <strong style="font-size: 0.875rem; color: var(--admin-primary);">Figurines &amp; Art Preview</strong>
-                <div style="height: 130px; border: 1px solid var(--admin-border); border-radius: 4px; background: #FFFFFF; overflow: hidden; display: flex; align-items: center; justify-content: center;">
-                  <img id="slot-preview-home-app-art" src="" alt="Figurines & Art Preview" style="width: 100%; height: 100%; object-fit: cover; display: none;" />
+                <div style="height: 140px; border: 1px solid var(--admin-border); border-radius: 4px; background: #FFFFFF; overflow: hidden; display: flex; align-items: center; justify-content: center;">
+                  <img id="slot-preview-home-app-art" src="" alt="Figurines & Art Preview" style="width: 100%; height: 100%; object-fit: contain; display: none;" />
                   <span id="slot-empty-home-app-art" style="font-size: 0.75rem; color: var(--admin-muted);">Default SVG graphic active</span>
                 </div>
                 <label class="admin-label" for="slot-file-home-app-art" style="font-size: 0.6875rem;">Upload Card Image (<code>site-assets</code>)</label>
-                <input type="file" id="slot-file-home-app-art" accept="image/*" class="admin-input slot-file-input" style="padding: 0.4rem; font-size: 0.75rem;" />
-                <button type="button" class="admin-btn admin-btn-primary admin-btn-sm slot-upload-btn" data-slot-section="home-app-art" data-slot-page="home" data-slot-title="Figurines & Art Preview" data-slot-order="4">
-                  Upload &amp; Save Card 04
-                </button>
+                <input type="file" id="slot-file-home-app-art" accept="image/jpeg,image/png,image/webp,image/*" class="admin-input slot-file-input" style="padding: 0.4rem; font-size: 0.75rem;" />
+                <span id="slot-status-home-app-art" class="slot-crop-status" style="display: none;"></span>
+                <div class="slot-card-actions">
+                  <button type="button" class="admin-btn admin-btn-secondary admin-btn-sm slot-crop-btn" data-slot-section="home-app-art" style="display: none;">Crop / Adjust</button>
+                  <button type="button" class="admin-btn admin-btn-primary admin-btn-sm slot-upload-btn" data-slot-section="home-app-art" data-slot-page="home" data-slot-title="Figurines & Art Preview" data-slot-order="4">
+                    Upload &amp; Save Card 04
+                  </button>
+                </div>
               </div>
 
               <!-- Slot 5: About Page Foundation Story Image -->
               <div class="static-slot-card" data-slot-section="foundation-story" data-slot-page="about" style="border: 1px solid var(--admin-border); border-radius: 6px; padding: 1rem; background: #FAF8F8; display: flex; flex-direction: column; gap: 0.65rem;">
                 <div style="display: flex; justify-content: space-between; align-items: center;">
-                  <span class="source-badge">About Us Story</span>
+                  <span class="source-badge">About Us Story • 4:5</span>
                   <code style="font-size: 0.6875rem;">foundation-story</code>
                 </div>
                 <strong style="font-size: 0.875rem; color: var(--admin-primary);">Foundation Story Photo (.foundation-img)</strong>
-                <div style="height: 130px; border: 1px solid var(--admin-border); border-radius: 4px; background: #FFFFFF; overflow: hidden; display: flex; align-items: center; justify-content: center;">
-                  <img id="slot-preview-foundation-story" src="" alt="Foundation Story Photo" style="width: 100%; height: 100%; object-fit: cover; display: none;" />
+                <div style="height: 140px; border: 1px solid var(--admin-border); border-radius: 4px; background: #FFFFFF; overflow: hidden; display: flex; align-items: center; justify-content: center;">
+                  <img id="slot-preview-foundation-story" src="" alt="Foundation Story Photo" style="width: 100%; height: 100%; object-fit: contain; display: none;" />
                   <span id="slot-empty-foundation-story" style="font-size: 0.75rem; color: var(--admin-muted);">Default placeholder image</span>
                 </div>
                 <label class="admin-label" for="slot-file-foundation-story" style="font-size: 0.6875rem;">Upload Story Image (<code>site-assets</code>)</label>
-                <input type="file" id="slot-file-foundation-story" accept="image/*" class="admin-input slot-file-input" style="padding: 0.4rem; font-size: 0.75rem;" />
-                <button type="button" class="admin-btn admin-btn-primary admin-btn-sm slot-upload-btn" data-slot-section="foundation-story" data-slot-page="about" data-slot-title="Tridimensional Creation Studio Foundation" data-slot-order="1">
-                  Upload &amp; Save Foundation Photo
-                </button>
+                <input type="file" id="slot-file-foundation-story" accept="image/jpeg,image/png,image/webp,image/*" class="admin-input slot-file-input" style="padding: 0.4rem; font-size: 0.75rem;" />
+                <span id="slot-status-foundation-story" class="slot-crop-status" style="display: none;"></span>
+                <div class="slot-card-actions">
+                  <button type="button" class="admin-btn admin-btn-secondary admin-btn-sm slot-crop-btn" data-slot-section="foundation-story" style="display: none;">Crop / Adjust</button>
+                  <button type="button" class="admin-btn admin-btn-primary admin-btn-sm slot-upload-btn" data-slot-section="foundation-story" data-slot-page="about" data-slot-title="Tridimensional Creation Studio Foundation" data-slot-order="1">
+                    Upload &amp; Save Foundation Photo
+                  </button>
+                </div>
               </div>
 
               <!-- Slot 6: About Page Studio Hero Visual -->
               <div class="static-slot-card" data-slot-section="about-hero" data-slot-page="about" style="border: 1px solid var(--admin-border); border-radius: 6px; padding: 1rem; background: #FAF8F8; display: flex; flex-direction: column; gap: 0.65rem;">
                 <div style="display: flex; justify-content: space-between; align-items: center;">
-                  <span class="source-badge">About Us Hero</span>
+                  <span class="source-badge">About Us Hero • 4:3</span>
                   <code style="font-size: 0.6875rem;">about-hero</code>
                 </div>
                 <strong style="font-size: 0.875rem; color: var(--admin-primary);">About Hero Spindle / Atelier Visual</strong>
-                <div style="height: 130px; border: 1px solid var(--admin-border); border-radius: 4px; background: #FFFFFF; overflow: hidden; display: flex; align-items: center; justify-content: center;">
-                  <img id="slot-preview-about-hero" src="" alt="About Hero Visual" style="width: 100%; height: 100%; object-fit: cover; display: none;" />
-                  <span id="slot-empty-about-hero" style="font-size: 0.75rem; color: var(--admin-muted);">Default spindle vector visual</span>
+                <div style="height: 140px; border: 1px solid var(--admin-border); border-radius: 4px; background: #FFFFFF; overflow: hidden; display: flex; align-items: center; justify-content: center;">
+                  <img id="slot-preview-about-hero" src="" alt="About Hero Visual" style="width: 100%; height: 100%; object-fit: contain; display: none;" />
+                  <span id="slot-empty-about-hero" style="font-size: 0.75rem; color: var(--admin-muted);">Default studio visual</span>
                 </div>
                 <label class="admin-label" for="slot-file-about-hero" style="font-size: 0.6875rem;">Upload Hero Image (<code>site-assets</code>)</label>
-                <input type="file" id="slot-file-about-hero" accept="image/*" class="admin-input slot-file-input" style="padding: 0.4rem; font-size: 0.75rem;" />
-                <button type="button" class="admin-btn admin-btn-primary admin-btn-sm slot-upload-btn" data-slot-section="about-hero" data-slot-page="about" data-slot-title="About Studio Hero Visual" data-slot-order="2">
-                  Upload &amp; Save Hero Visual
-                </button>
+                <input type="file" id="slot-file-about-hero" accept="image/jpeg,image/png,image/webp,image/*" class="admin-input slot-file-input" style="padding: 0.4rem; font-size: 0.75rem;" />
+                <span id="slot-status-about-hero" class="slot-crop-status" style="display: none;"></span>
+                <div class="slot-card-actions">
+                  <button type="button" class="admin-btn admin-btn-secondary admin-btn-sm slot-crop-btn" data-slot-section="about-hero" style="display: none;">Crop / Adjust</button>
+                  <button type="button" class="admin-btn admin-btn-primary admin-btn-sm slot-upload-btn" data-slot-section="about-hero" data-slot-page="about" data-slot-title="About Studio Hero Visual" data-slot-order="2">
+                    Upload &amp; Save Hero Visual
+                  </button>
+                </div>
               </div>
             </div>
           </div>
@@ -1254,11 +1664,6 @@
             <form id="asset-form">
               <input type="hidden" id="asset-edit-id" value="" />
 
-              <div class="admin-form-group" style="margin-bottom: 1rem;">
-                <label class="admin-label" for="aboutAssetInput">About Page Image Upload / Replacement</label>
-                <input type="file" id="aboutAssetInput" accept="image/*" class="admin-input" />
-              </div>
-
               <!-- Drag & Drop Zone + Explicit File Input -->
               <div class="drop-zone" id="asset-drop-zone">
                 <div class="drop-zone-icon">
@@ -1271,14 +1676,18 @@
                 <div class="drop-zone-text">Click or drag site asset / photograph here</div>
                 <div class="drop-zone-sub" style="margin-bottom: 0.75rem;">Uploads to <code>site-assets</code> bucket</div>
                 <div style="display: flex; justify-content: center;">
-                  <input type="file" id="asset-file-input" accept="image/*" class="admin-input" style="max-width: 340px; padding: 0.4rem 0.6rem; font-size: 0.75rem; background: #FFFFFF;" onclick="event.stopPropagation();" />
+                  <input type="file" id="asset-file-input" accept="image/jpeg,image/png,image/webp,image/*" class="admin-input" style="max-width: 340px; padding: 0.4rem 0.6rem; font-size: 0.75rem; background: #FFFFFF;" />
                 </div>
 
                 <div class="preview-thumbnail-wrap" id="asset-preview-wrap">
                   <img src="" alt="Preview" class="preview-thumbnail-img" id="asset-preview-img" />
-                  <div style="text-align: left;">
-                    <span id="asset-preview-name" style="font-size: 0.75rem; font-weight: 600; display: block;"></span>
+                  <div style="text-align: left; flex: 1; min-width: 0;">
+                    <span id="asset-preview-name" style="font-size: 0.75rem; font-weight: 600; display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;"></span>
                     <span id="asset-preview-status" style="font-size: 0.6875rem; color: var(--admin-success);">Ready to upload</span>
+                  </div>
+                  <div class="drop-zone-preview-actions">
+                    <button type="button" class="admin-btn admin-btn-secondary admin-btn-sm drop-zone-crop-btn" data-crop-key="asset" style="min-height: 34px; padding: 0.3rem 0.65rem; display: none;">Crop / Adjust</button>
+                    <button type="button" class="admin-btn admin-btn-danger admin-btn-sm drop-zone-clear-btn" data-clear-key="asset" style="min-height: 34px; padding: 0.3rem 0.65rem;">Clear</button>
                   </div>
                 </div>
               </div>
@@ -1357,6 +1766,61 @@
           </div>
         </section>
       </main>
+    </div>
+
+    <!-- Interactive Image Cropper Modal -->
+    <div id="image-cropper-modal" class="crop-modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="crop-modal-title" aria-hidden="true">
+      <div class="crop-modal-card">
+        <div class="crop-modal-header">
+          <div>
+            <h3 id="crop-modal-title">Crop &amp; Frame Image</h3>
+            <p id="crop-modal-slot-info" class="crop-modal-meta">Adjust framing inside the exact website slot ratio before uploading.</p>
+          </div>
+          <button type="button" id="crop-modal-close-btn" class="crop-modal-close" aria-label="Close image cropper">&times;</button>
+        </div>
+
+        <div class="crop-modal-body">
+          <div id="crop-stage" class="crop-stage" tabindex="0" aria-label="Interactive crop canvas. Drag image to reposition.">
+            <img id="crop-stage-img" class="crop-stage-img" alt="Crop source image" draggable="false" />
+            <div id="crop-frame-box" class="crop-frame-box">
+              <span id="crop-frame-badge" class="crop-frame-badge">4 : 3 LOCKED FRAME</span>
+            </div>
+          </div>
+
+          <div class="crop-controls-bar">
+            <div class="crop-zoom-group">
+              <label for="crop-zoom-slider">Zoom</label>
+              <button type="button" id="crop-zoom-out-btn" class="admin-btn admin-btn-secondary admin-btn-sm" style="min-height: 34px; padding: 0.25rem 0.6rem;" aria-label="Zoom out">-</button>
+              <input type="range" id="crop-zoom-slider" class="crop-zoom-slider" min="1" max="3" step="0.01" value="1" />
+              <button type="button" id="crop-zoom-in-btn" class="admin-btn admin-btn-secondary admin-btn-sm" style="min-height: 34px; padding: 0.25rem 0.6rem;" aria-label="Zoom in">+</button>
+              <span id="crop-zoom-value" class="crop-zoom-val">100%</span>
+            </div>
+
+            <div class="crop-tools-group">
+              <button type="button" id="crop-reset-btn" class="admin-btn admin-btn-secondary admin-btn-sm" style="min-height: 34px; padding: 0.3rem 0.7rem;">Center / Reset</button>
+              <select id="crop-format-select" class="crop-format-select" aria-label="Output image format">
+                <option value="auto">Format: Auto</option>
+                <option value="image/jpeg">Format: JPEG</option>
+                <option value="image/webp">Format: WEBP</option>
+                <option value="image/png">Format: PNG</option>
+              </select>
+            </div>
+          </div>
+
+          <p class="crop-hint-text">
+            <span>Drag the photo to position the subject cleanly inside the white frame.</span>
+            <span id="crop-output-dims">Output: Ready</span>
+          </p>
+        </div>
+
+        <div class="crop-modal-footer">
+          <button type="button" id="crop-cancel-btn" class="admin-btn admin-btn-secondary admin-btn-sm">Cancel</button>
+          <div class="crop-modal-footer-right">
+            <button type="button" id="crop-fit-full-btn" class="admin-btn admin-btn-secondary admin-btn-sm">Use Full Image (Fit Frame)</button>
+            <button type="button" id="crop-apply-btn" class="admin-btn admin-btn-primary admin-btn-sm">Apply Crop &amp; Preview</button>
+          </div>
+        </div>
+      </div>
     </div>
 
     <!-- Notification Toast -->

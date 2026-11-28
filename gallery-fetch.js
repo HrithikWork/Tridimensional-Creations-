@@ -134,7 +134,7 @@ const fallbackRecords = [
     category: 'Figurines & Art',
     sub_gallery: 'art',
     title: 'High-Precision 8K Resin Sacred Deity Murti',
-    caption: 'Micro-sculpted in ZBrush with 0.025mm layer heights in engineering resin, hand-patinated in antique bronze.',
+    caption: 'Finely sculpted in high-detail resin and hand-finished with an antique bronze patina.',
     specs_chip: '8K Photopolymer Resin • Height: 12"',
     image_url: 'https://images.unsplash.com/photo-1579783902614-a3fb3927b675?auto=format&fit=crop&w=800&q=80'
   }
@@ -298,11 +298,11 @@ function setupCategoryFiltering(container) {
   };
 
   const descMap = {
-    'all': 'A curated photographic collection of custom physical commissions fabricated at our Guwahati atelier—featuring high-torque CNC carving, parametric wall relief claddings, and high-detail resin 3D printing.',
+    'all': 'A curated photographic collection of custom physical commissions fabricated at our Guwahati atelier, featuring precision CNC carving, textured wall relief claddings, and high-detail resin 3D printing.',
     'decor': 'Bespoke clocks, carved pooja room backdrops, intricate jali partitions, nameplates, and sculptural interior statement pieces tailored to your exact floor plan.',
     'furniture': 'Continuous wardrobe surface textures, carved main entrance door shutters, fluted cabinet panels, and organic parametric acoustic wave structures.',
     'retail': '3D corporate reception backdrops, chiseled signage, branded retail pedestals, and experiential commercial event centerpieces.',
-    'art': 'High-precision resin deity murti figurines, lifelike memorial portrait busts, and intricate collectibles digitally sculpted in ZBrush.'
+    'art': 'High-precision resin deity murti figurines, lifelike memorial portrait busts, and intricate custom collectibles sculpted in detail by our studio artists.'
   };
 
   const pageTitle = document.getElementById('gallery-page-title');

@@ -4,11 +4,11 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Production Capabilities & Catalog | Tridimensional Creation Pvt Ltd</title>
-    <meta name="description" content="Explore custom 2D CNC, 3D CNC, and Additive 3D Printing fabrication: architectural jali cutting, V-carved signage, 3D bas-relief murals, parametric wave walls, and sacred deity sculptures in Guwahati, Assam." />
+    <meta name="description" content="Explore custom 2D CNC, 3D CNC, and precision 3D printing fabrication: architectural jali cutting, V-carved signage, 3D bas-relief murals, parametric wave walls, and sacred deity sculptures in Guwahati, Assam." />
     
     <!-- OpenGraph Social Sharing -->
     <meta property="og:title" content="Production Capabilities & Catalog | Tridimensional Creation Pvt Ltd" />
-    <meta property="og:description" content="Explore our 3 core atelier disciplines: 2D CNC routing, 3D relief milling, and precision 3D additive printing in Guwahati." />
+    <meta property="og:description" content="Explore our 3 core studio services: 2D CNC routing, 3D relief carving, and precision 3D printing in Guwahati." />
     <meta property="og:type" content="website" />
     <meta name="twitter:card" content="summary_large_image" />
 
@@ -17,80 +17,6 @@
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,400;0,600;0,700;1,400;1,600&family=Montserrat:wght@300;400;500;600;700&display=swap" rel="stylesheet" />
     <link rel="stylesheet" href="/style.css" />
-
-    <!-- Embedded Architectural Grid Styles -->
-    <style>
-      .catalog-master-hero {
-        padding-top: var(--space-xl);
-        padding-bottom: var(--space-lg);
-        border-bottom: 1px solid var(--color-stone-border);
-      }
-
-      .catalog-master-intro {
-        max-width: 860px;
-      }
-
-      .catalog-section-wrap {
-        padding: var(--space-2xl) 0 var(--space-3xl);
-      }
-
-      .category-header-block {
-        margin-bottom: var(--space-2xl);
-        padding-bottom: var(--space-md);
-        border-bottom: 1px solid var(--color-stone-border);
-      }
-
-      .category-eyebrow {
-        font-family: 'Montserrat', sans-serif;
-        font-size: var(--text-2xs);
-        font-weight: 600;
-        letter-spacing: 2px;
-        text-transform: uppercase;
-        color: var(--brand-primary);
-        display: block;
-        margin-bottom: var(--space-xs);
-      }
-
-      .category-title {
-        font-family: 'Playfair Display', Georgia, serif;
-        font-size: clamp(2rem, 3.8vw, 2.75rem);
-        font-weight: 600;
-        color: var(--text-dark);
-        line-height: 1.25;
-        letter-spacing: -0.015em;
-        margin-bottom: var(--space-xs);
-      }
-
-      .category-description {
-        font-family: 'Montserrat', sans-serif;
-        font-size: var(--text-sm);
-        line-height: 1.7;
-        color: var(--text-dark);
-        opacity: 0.88;
-        max-width: 780px;
-      }
-
-      /* 3-Column Responsive Grid on Desktop, 1 Column on Mobile */
-      .catalog-grid-3col {
-        display: grid;
-        grid-template-columns: repeat(3, 1fr);
-        gap: var(--space-xl);
-      }
-
-      .category-divider {
-        height: 1px;
-        background: var(--color-stone-border);
-        margin: var(--space-3xl) 0;
-        border: none;
-      }
-
-      @media (max-width: 860px) {
-        .catalog-grid-3col {
-          grid-template-columns: 1fr;
-          gap: var(--space-lg);
-        }
-      }
-    </style>
   </head>
   <body>
 
@@ -113,7 +39,7 @@
           <a href="contact.html" class="btn btn-solid btn-sm nav-cta-btn">Book Studio Visit</a>
         </nav>
 
-        <button class="nav-toggle" id="nav-toggle-btn" aria-label="Toggle Navigation Menu">
+        <button class="nav-toggle" id="nav-toggle-btn" type="button" aria-label="Toggle Navigation Menu" aria-expanded="false" aria-controls="primary-nav">
           <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="square">
             <line x1="3" y1="6" x2="21" y2="6"></line>
             <line x1="3" y1="12" x2="21" y2="12"></line>
@@ -131,7 +57,7 @@
         <div class="container">
           <div class="catalog-master-intro">
             <span class="eyebrow">Digital Atelier & Production Schedule</span>
-            <h1 style="margin-bottom: var(--space-sm); font-size: clamp(2.2rem, 4.2vw, 3.25rem); letter-spacing: -0.015em;">
+            <h1 style="margin-bottom: var(--space-sm); letter-spacing: -0.015em;">
               Production Capabilities & Catalog
             </h1>
             <p class="text-lead" style="max-width: 780px; margin-bottom: 0;">
@@ -144,67 +70,73 @@
       <!-- ====================================================================
            03. CATALOG CATEGORIES CONTAINER
            ==================================================================== -->
-      <section class="section catalog-section-wrap">
+      <section class="section catalog-section-wrap" id="catalog-section" data-active-filter="all">
         <div class="container">
           
           <!-- ================================================================
                CATEGORY 01: 2D CNC ROUTER WORKS (FLAT & CUT-THROUGH)
                ================================================================ -->
-          <div class="category-header-block">
-            <span class="category-eyebrow">Category 01 • High-Torque Multi-Axis Machining</span>
-            <h2 class="category-title">
-              2D CNC Router Works (Flat & Cut-Through)
-            </h2>
-            <p class="category-description">
-              Subtractive precision milling across planar rigid substrates—including moisture-resistant HDHMR, solid hardwoods, Corian, and acrylic. Engineered for crisp architectural filigree, high-contrast V-carved typography, and zero-tolerance flush inlays.
-            </p>
-          </div>
+          <div id="2d-cnc" data-catalog-section="2d-cnc">
+            <div class="category-header-block">
+              <span class="category-eyebrow">Category 01 • High-Torque Multi-Axis Machining</span>
+              <h2 class="category-title">
+                2D CNC Router Works (Flat & Cut-Through)
+              </h2>
+              <p class="category-description">
+                Precision CNC cutting and carving across rigid sheet materials, including moisture-resistant HDHMR, solid hardwoods, Corian, and acrylic. Built for crisp decorative jali screens, clean V-carved lettering, and seamless flush inlays.
+              </p>
+            </div>
 
-          <!-- 3-Column Responsive Grid (3 Desktop, 1 Mobile) for 2D CNC -->
-          <div id="cnc-2d-catalog-grid" class="catalog-grid-3col">
-            <!-- Dynamic JavaScript Logic: Fetches & Populates 2D Items from products.json -->
+            <!-- 3-Column Responsive Grid (3 Desktop, 1 Mobile) for 2D CNC -->
+            <div id="cnc-2d-catalog-grid" class="catalog-grid-3col">
+              <!-- Populated dynamically by main.js -->
+            </div>
           </div>
 
           <!-- Category Separator -->
-          <hr class="category-divider" />
+          <hr class="category-divider" data-catalog-divider="after-2d-cnc" />
 
           <!-- ================================================================
                CATEGORY 02: 3D CNC ROUTER WORKS (DEPTH, RELIEF & CONTOURS)
                ================================================================ -->
-          <div class="category-header-block">
-            <span class="category-eyebrow">Category 02 • Sculptural Relief & Multi-Depth Contours</span>
-            <h2 class="category-title">
-              3D CNC Router Works (Depth, Relief & Contours)
-            </h2>
-            <p class="category-description">
-              Multi-axis ball-nose and endmill contour sculpting across solid boards and thick hardwood slabs. Delivering multi-depth bas-relief architectural murals, organic parametric wave walls, and continuous fluted textured cladding.
-            </p>
-          </div>
+          <div id="3d-cnc" data-catalog-section="3d-cnc">
+            <div class="category-header-block">
+              <span class="category-eyebrow">Category 02 • Sculptural Relief & Multi-Depth Contours</span>
+              <h2 class="category-title">
+                3D CNC Router Works (Depth, Relief & Contours)
+              </h2>
+              <p class="category-description">
+                Multi-axis ball-nose and endmill contour sculpting across solid boards and thick hardwood slabs. Delivering multi-depth bas-relief architectural murals, organic parametric wave walls, and continuous fluted textured cladding.
+              </p>
+            </div>
 
-          <!-- 3-Column Responsive Grid (3 Desktop, 1 Mobile) for 3D CNC -->
-          <div id="cnc-3d-catalog-grid" class="catalog-grid-3col">
-            <!-- Dynamic JavaScript Logic: Fetches & Populates 3D Items from products.json -->
+            <!-- 3-Column Responsive Grid (3 Desktop, 1 Mobile) for 3D CNC -->
+            <div id="cnc-3d-catalog-grid" class="catalog-grid-3col">
+              <!-- Populated dynamically by main.js -->
+            </div>
           </div>
 
           <!-- Category Separator -->
-          <hr class="category-divider" />
+          <hr class="category-divider" data-catalog-divider="after-3d-cnc" />
 
           <!-- ================================================================
-               CATEGORY 03: 3D PRINTING (ADDITIVE MANUFACTURING)
+               CATEGORY 03: PRECISION 3D PRINTING & CUSTOM SCULPTURES
                ================================================================ -->
-          <div class="category-header-block">
-            <span class="category-eyebrow">Category 03 • Photopolymer & Additive Synthesis</span>
-            <h2 class="category-title">
-              3D Printing (Additive Manufacturing)
-            </h2>
-            <p class="category-description">
-              High-fidelity additive manufacturing capturing microscopic surface textures, organic undercuts, and floating sculptural elements. Engineered in tough photopolymer resin and fiber composites for sacred temple icons, lifelike memorial busts, and complex gallery art pieces.
-            </p>
-          </div>
+          <div id="3d-printing" data-catalog-section="3d-printing">
+            <div class="category-header-block">
+              <span class="category-eyebrow">Category 03 • Fine-Detail Resin & Sculpture Printing</span>
+              <h2 class="category-title">
+                Precision 3D Printing & Custom Sculptures
+              </h2>
+              <p class="category-description">
+                High-detail 3D printing that captures delicate surface textures, fine jewelry, and intricate sculptural shapes. Crafted in durable resin and fiber composites for sacred temple icons, lifelike memorial busts, and custom art pieces.
+              </p>
+            </div>
 
-          <!-- 3-Column Responsive Grid (3 Desktop, 1 Mobile) for 3D Printing -->
-          <div id="printing-3d-catalog-grid" class="catalog-grid-3col">
-            <!-- Dynamic JavaScript Logic: Fetches & Populates 3D Printing Items from products.json -->
+            <!-- 3-Column Responsive Grid (3 Desktop, 1 Mobile) for 3D Printing -->
+            <div id="printing-3d-catalog-grid" class="catalog-grid-3col">
+              <!-- Populated dynamically by main.js -->
+            </div>
           </div>
 
         </div>
@@ -281,70 +213,6 @@
     <!-- Global JavaScript File -->
     <script type="module" src="/supabaseClient.js"></script>
     <script src="/main.js"></script>
-
-    <!-- Dynamic Fetch & Render Logic for the 3 Master Categories -->
-    <script>
-      document.addEventListener('DOMContentLoaded', async function () {
-        const grid2d = document.getElementById('cnc-2d-catalog-grid');
-        const grid3d = document.getElementById('cnc-3d-catalog-grid');
-        const gridPrinting = document.getElementById('printing-3d-catalog-grid');
-
-        try {
-          const response = await fetch('/products.json');
-          if (!response.ok) {
-            throw new Error('Failed to load products.json (Status: ' + response.status + ')');
-          }
-          const products = await response.json();
-
-          // Filter by exact category keys
-          const items2D = products.filter(function (item) {
-            return item.category === '2D CNC Router Works';
-          });
-
-          const items3D = products.filter(function (item) {
-            return item.category === '3D CNC Router Works (Depth, Relief & Contours)';
-          });
-
-          const itemsPrinting = products.filter(function (item) {
-            return item.category === '3D Printing (Additive Manufacturing)';
-          });
-
-          // Helper function to render cards into a grid container
-          function renderCategoryGrid(container, items) {
-            if (!container) return;
-            container.innerHTML = '';
-
-            items.forEach(function (product) {
-              const cardAnchor = document.createElement('a');
-              cardAnchor.href = 'product.html?id=' + encodeURIComponent(product.id);
-              cardAnchor.className = 'product-card';
-              cardAnchor.setAttribute('aria-label', product.title);
-
-              cardAnchor.innerHTML = `
-                <div class="product-card-image-wrap">
-                  <img 
-                    src="${product.image_placeholder}" 
-                    alt="${product.title}" 
-                    class="product-card-image"
-                    loading="lazy"
-                  />
-                </div>
-                <span class="product-card-title">${product.title}</span>
-              `;
-
-              container.appendChild(cardAnchor);
-            });
-          }
-
-          renderCategoryGrid(grid2d, items2D);
-          renderCategoryGrid(grid3d, items3D);
-          renderCategoryGrid(gridPrinting, itemsPrinting);
-
-        } catch (err) {
-          console.error('Error fetching catalog specifications:', err);
-        }
-      });
-    </script>
-  <script src="/animations.js"></script>
-</body>
+    <script src="/animations.js"></script>
+  </body>
 </html>

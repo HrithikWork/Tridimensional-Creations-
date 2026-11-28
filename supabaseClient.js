@@ -88,47 +88,91 @@ export async function uploadFileToBucket(bucketName, file, options = {}) {
   const cleanName = sanitizeFileName(file.name);
   const randomSuffix = Math.random().toString(36).slice(2, 7);
   const uniqueFileName = `${Date.now()}-${randomSuffix}-${cleanName}`;
+  const contentType = file.type || 'application/octet-stream';
+  let sdkErrorMessage = null;
 
   try {
     const { error } = await supabase.storage
       .from(bucketName)
       .upload(uniqueFileName, file, {
         cacheControl: '3600',
+        contentType,
         upsert: false
       });
 
-    if (error) {
-      console.error(`[Storage] Upload error in bucket "${bucketName}":`, error.message);
-      if (throwOnError) {
-        throw new Error(`Storage upload failed (${bucketName}): ${error.message}`);
-      }
+    if (!error) {
+      const { data: urlData } = supabase.storage
+        .from(bucketName)
+        .getPublicUrl(uniqueFileName);
+
+      const publicUrl = urlData?.publicUrl || `${resolvedUrl}/storage/v1/object/public/${bucketName}/${encodeURIComponent(uniqueFileName)}`;
+
       return {
-        success: false,
+        success: true,
         fileName: uniqueFileName,
         originalName: file.name,
-        publicUrl: null,
-        bucket: bucketName,
-        error: error.message
+        publicUrl,
+        bucket: bucketName
       };
     }
 
-    const { data: urlData } = supabase.storage
-      .from(bucketName)
-      .getPublicUrl(uniqueFileName);
-
-    const publicUrl = urlData?.publicUrl || `${resolvedUrl}/storage/v1/object/public/${bucketName}/${uniqueFileName}`;
-
-    return {
-      success: true,
-      fileName: uniqueFileName,
-      originalName: file.name,
-      publicUrl,
-      bucket: bucketName
-    };
+    sdkErrorMessage = error.message || 'Storage upload error';
+    console.warn(`[Storage] SDK upload failed in bucket "${bucketName}", attempting REST fallback:`, sdkErrorMessage);
   } catch (err) {
-    console.error(`[Storage] Exception uploading to ${bucketName}:`, err);
+    sdkErrorMessage = err?.message || 'Storage upload exception';
+    console.warn(`[Storage] SDK upload exception in bucket "${bucketName}", attempting REST fallback:`, err);
+  }
+
+  // Direct Storage REST upload fallback using active session token when available
+  try {
+    let accessToken = '';
+    try {
+      const { data: sessionData } = await supabase.auth.getSession();
+      accessToken = sessionData?.session?.access_token || '';
+    } catch {
+      // Ignore session lookup errors for anonymous customer uploads
+    }
+
+    const encodedBucket = encodeURIComponent(bucketName);
+    const encodedName = encodeURIComponent(uniqueFileName);
+    const response = await fetch(`${resolvedUrl}/storage/v1/object/${encodedBucket}/${encodedName}`, {
+      method: 'POST',
+      headers: {
+        apikey: resolvedKey,
+        Authorization: `Bearer ${accessToken || resolvedKey}`,
+        'Content-Type': contentType,
+        'x-upsert': 'false',
+        'cache-control': '3600'
+      },
+      body: file
+    });
+
+    if (response.ok) {
+      const publicUrl = `${resolvedUrl}/storage/v1/object/public/${encodedBucket}/${encodedName}`;
+      return {
+        success: true,
+        fileName: uniqueFileName,
+        originalName: file.name,
+        publicUrl,
+        bucket: bucketName,
+        via: 'rest'
+      };
+    }
+
+    let restError = `Storage REST HTTP ${response.status}`;
+    try {
+      const errJson = await response.json();
+      if (errJson && (errJson.message || errJson.error)) {
+        restError = errJson.message || errJson.error;
+      }
+    } catch {
+      // Ignore non-JSON error body
+    }
+
+    const finalError = sdkErrorMessage || restError;
+    console.error(`[Storage] Upload failed in bucket "${bucketName}":`, finalError);
     if (throwOnError) {
-      throw err;
+      throw new Error(`Storage upload failed (${bucketName}): ${finalError}`);
     }
     return {
       success: false,
@@ -136,7 +180,21 @@ export async function uploadFileToBucket(bucketName, file, options = {}) {
       originalName: file.name,
       publicUrl: null,
       bucket: bucketName,
-      error: err.message
+      error: finalError
+    };
+  } catch (restErr) {
+    const finalError = restErr?.message || sdkErrorMessage || 'Storage upload failed';
+    console.error(`[Storage] Exception uploading to ${bucketName}:`, restErr);
+    if (throwOnError) {
+      throw new Error(`Storage upload failed (${bucketName}): ${finalError}`);
+    }
+    return {
+      success: false,
+      fileName: uniqueFileName,
+      originalName: file.name,
+      publicUrl: null,
+      bucket: bucketName,
+      error: finalError
     };
   }
 }

@@ -183,13 +183,6 @@ export async function loadHomepageMarquee() {
       img.alt = isDuplicate ? '' : (item.title || 'Tridimensional Creations Portfolio');
       img.loading = 'eager';
       img.decoding = 'async';
-      img.height = 260;
-      img.style.display = 'block';
-      img.style.height = '260px';
-      img.style.width = 'auto';
-      img.style.objectFit = 'cover';
-      img.style.transform = 'translateZ(0)';
-      img.style.backfaceVisibility = 'hidden';
 
       img.onerror = () => {
         img.onerror = null;
