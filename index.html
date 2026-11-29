@@ -554,6 +554,38 @@
       </div>
     </footer>
 
+    <!-- Centered Carousel Image Preview Lightbox -->
+    <div
+      class="carousel-lightbox"
+      id="carousel-image-lightbox"
+      role="dialog"
+      aria-modal="true"
+      aria-label="Image Preview"
+      aria-hidden="true"
+      hidden
+    >
+      <button
+        type="button"
+        class="carousel-lightbox-close"
+        id="carousel-lightbox-close"
+        aria-label="Close image preview"
+      >
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <line x1="18" y1="6" x2="6" y2="18"></line>
+          <line x1="6" y1="6" x2="18" y2="18"></line>
+        </svg>
+      </button>
+      <div class="carousel-lightbox-dialog">
+        <img
+          src=""
+          alt=""
+          class="carousel-lightbox-image"
+          id="carousel-lightbox-image"
+          draggable="false"
+        />
+      </div>
+    </div>
+
     <!-- Global JavaScript File -->
     <script type="module" src="/supabaseClient.js"></script>
     <script src="/main.js"></script>

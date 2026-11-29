@@ -1272,8 +1272,8 @@ function renderInquiriesTable(items) {
             </div>
           ` : '<span style="color: var(--admin-muted); font-size: 0.75rem;">No file</span>'}
         </td>
-        <td>
-          <select class="admin-select inquiry-status-select" data-id="${escapeInquiryHtml(rowId)}" ${hasId ? '' : 'disabled'} style="padding: 0.3rem 0.5rem; font-size: 0.75rem;">
+        <td class="inquiry-status-col">
+          <select class="admin-select inquiry-status-select" data-id="${escapeInquiryHtml(rowId)}" ${hasId ? '' : 'disabled'}>
             <option value="New" ${status === 'New' ? 'selected' : ''}>New</option>
             <option value="Reviewed" ${status === 'Reviewed' ? 'selected' : ''}>Reviewed</option>
             <option value="In Production" ${status === 'In Production' ? 'selected' : ''}>In Production</option>

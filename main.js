@@ -1459,6 +1459,7 @@
       img.alt = isDuplicate ? '' : (item.title || 'Tridimensional Creations Portfolio');
       img.loading = 'eager';
       img.decoding = 'async';
+      img.draggable = false;
 
       img.onerror = () => {
         img.onerror = null;
@@ -1488,13 +1489,12 @@
 
     Promise.race([Promise.allSettled(preloadPromises), timeoutPromise]).then(() => {
       requestAnimationFrame(() => {
-        marqueeTrack.style.animation = 'none';
         marqueeTrack.innerHTML = '';
         marqueeTrack.appendChild(fragment);
         marqueeTrack.dataset.marqueeSource = sourceTag;
-        // Commit layout once off-frame then re-enable GPU compositor animation
-        void marqueeTrack.offsetWidth;
-        marqueeTrack.style.animation = '';
+        if (typeof marqueeTrack._refreshCarouselMetrics === 'function') {
+          marqueeTrack._refreshCarouselMetrics();
+        }
       });
     });
   }
@@ -1571,54 +1571,24 @@
     if (!marqueeTrack && !applicationsSection) return;
 
     try {
-      const [pageAssetsRes, portfolioRes, catalogRes] = await Promise.all([
+      const [pageAssetsRes, portfolioItems] = await Promise.all([
         queryTableWithFallback(
           'page_assets',
           (client) =>
             client
               .from('page_assets')
-              .select('*')
+              .select('id,page_name,section_name,title,image_url,sort_order,updated_at')
               .eq('page_name', 'home')
               .order('updated_at', { ascending: false }),
-          'select=*&page_name=eq.home&order=updated_at.desc'
+          'select=id,page_name,section_name,title,image_url,sort_order,updated_at&page_name=eq.home&order=updated_at.desc'
         ),
         applicationsSection
-          ? queryTableWithFallback(
-              'portfolio_galleries',
-              (client) =>
-                client
-                  .from('portfolio_galleries')
-                  .select('*')
-                  .order('created_at', { ascending: false }),
-              'select=*&order=created_at.desc'
-            )
-          : Promise.resolve({ data: [], error: null }),
-        applicationsSection
-          ? queryTableWithFallback(
-              'catalog_capabilities',
-              (client) =>
-                client
-                  .from('catalog_capabilities')
-                  .select('*')
-                  .order('created_at', { ascending: false }),
-              'select=*&order=created_at.desc'
-            )
-          : Promise.resolve({ data: [], error: null })
+          ? fetchPortfolioGalleries()
+          : Promise.resolve([])
       ]);
 
       const pageAssets = !pageAssetsRes.error && Array.isArray(pageAssetsRes.data) ? pageAssetsRes.data : [];
-      let portfolioItems = !portfolioRes.error && Array.isArray(portfolioRes.data) ? portfolioRes.data : [];
-      if (applicationsSection && portfolioItems.length === 0) {
-        const altGalleryRes = await queryTableWithFallback(
-          'gallery_items',
-          (client) => client.from('gallery_items').select('*').order('created_at', { ascending: false }),
-          'select=*&order=created_at.desc'
-        );
-        if (!altGalleryRes.error && Array.isArray(altGalleryRes.data) && altGalleryRes.data.length > 0) {
-          portfolioItems = altGalleryRes.data;
-        }
-      }
-      const catalogItems = !catalogRes.error && Array.isArray(catalogRes.data) ? catalogRes.data : [];
+      let catalogItems = [];
 
       if (marqueeTrack) {
         const marqueeAssets = pageAssets.filter((item) => item.section_name === 'home-marquee' && item.image_url);
@@ -1668,6 +1638,7 @@
           return keywords.some((kw) => text.includes(kw));
         };
 
+        const missingSlots = [];
         slotSelectors.forEach((slot, idx) => {
           const directMatch = pageAssets.find((item) => item.section_name === slot.section && item.image_url);
           const orderMatch =
@@ -1676,19 +1647,43 @@
           const portfolioMatch =
             portfolioItems.find((item) => item.image_url && item.sub_gallery === slot.subGallery) ||
             portfolioItems.find((item) => item.image_url && matchesKeywords(item, slot.keywords));
-          const catalogMatch = catalogItems.find(
-            (item) => item.image_url && /^https?:\/\//i.test(item.image_url) && matchesKeywords(item, slot.keywords)
-          );
 
-          const chosen = directMatch || orderMatch || portfolioMatch || catalogMatch;
+          const chosen = directMatch || orderMatch || portfolioMatch;
 
           if (chosen?.image_url) {
             const container =
               document.querySelector(`[data-asset-section="${slot.section}"]`) ||
               document.querySelector(slot.selector);
             applyPreviewImageToSlot(container, chosen.image_url, chosen.title);
+          } else {
+            missingSlots.push(slot);
           }
         });
+
+        // Only query catalog_capabilities if any application card still needs a fallback image
+        if (missingSlots.length > 0) {
+          const catalogRes = await queryTableWithFallback(
+            'catalog_capabilities',
+            (client) =>
+              client
+                .from('catalog_capabilities')
+                .select('id,category,title,slug,image_url,created_at')
+                .order('created_at', { ascending: false }),
+            'select=id,category,title,slug,image_url,created_at&order=created_at.desc'
+          );
+          catalogItems = !catalogRes.error && Array.isArray(catalogRes.data) ? catalogRes.data : [];
+          missingSlots.forEach((slot) => {
+            const catalogMatch = catalogItems.find(
+              (item) => item.image_url && /^https?:\/\//i.test(item.image_url) && matchesKeywords(item, slot.keywords)
+            );
+            if (catalogMatch?.image_url) {
+              const container =
+                document.querySelector(`[data-asset-section="${slot.section}"]`) ||
+                document.querySelector(slot.selector);
+              applyPreviewImageToSlot(container, catalogMatch.image_url, catalogMatch.title);
+            }
+          });
+        }
       }
     } catch (err) {
       console.warn('Home page assets note:', err);
@@ -1787,11 +1782,1173 @@
     }
   }
 
+  /**
+   * 10. GALLERY DATA CACHE, STREAMLINED FETCHER & MASONRY COLUMN-DISTRIBUTION LAYOUT
+   * Shares one deduplicated portfolio_galleries query with in-memory + sessionStorage
+   * caching across index.html and all 5 gallery pages, renders an immediate loading state,
+   * and distributes cards side-by-side first then shortest-column with batched reads/writes.
+   */
+  const GALLERY_MASONRY_GAP = 24;
+  const PORTFOLIO_CACHE_KEY = 'tridimensional_portfolio_galleries_v1';
+  const PORTFOLIO_CACHE_TTL_MS = 2 * 60 * 1000;
+  const PORTFOLIO_SELECT_COLS = 'id,category,sub_gallery,title,caption,specs_chip,image_url,created_at';
+
+  let portfolioMemoryCache = null;
+  let portfolioMemoryFetchedAt = 0;
+  let portfolioInFlightPromise = null;
+
+  const GALLERY_FALLBACK_RECORDS = [
+    {
+      id: 'fb-1',
+      category: 'Home Decor',
+      sub_gallery: 'decor',
+      title: 'Geometric Statement Wall Clock',
+      caption: 'Precision CNC pocketing with hand-inlaid polished brass indices and moisture-cured satin lacquer on seasoned teak.',
+      specs_chip: 'Substrate: Teak Hardwood + Brass • Diameter: 32"',
+      image_url: 'https://images.unsplash.com/photo-1563861826100-9cb868fdbe1c?auto=format&fit=crop&w=800&q=80'
+    },
+    {
+      id: 'fb-2',
+      category: 'Home Decor',
+      sub_gallery: 'decor',
+      title: 'Architectural HDHMR Jali Partition',
+      caption: 'Zero-burr cut-through fretwork with radiant floral geometry, factory pre-primed in PU matte white.',
+      specs_chip: 'Substrate: 18mm HDHMR • Height: 8ft',
+      image_url: 'https://images.unsplash.com/photo-1600585154340-be6161a56a0c?auto=format&fit=crop&w=800&q=80'
+    },
+    {
+      id: 'fb-3',
+      category: 'Furniture & Woodworking',
+      sub_gallery: 'furniture',
+      title: 'Parametric Acoustic Fluted Console Table',
+      caption: 'Computational wave contouring machined from dense Baltic Birch ply layers with integrated concealed cable runs.',
+      specs_chip: 'Baltic Birch Plywood • Clear Matte Polyurethane',
+      image_url: 'https://images.unsplash.com/photo-1538688525198-9b88f6f53126?auto=format&fit=crop&w=800&q=80'
+    },
+    {
+      id: 'fb-4',
+      category: 'Furniture & Woodworking',
+      sub_gallery: 'furniture',
+      title: 'Carved Solid Teak Main Entrance Shutter',
+      caption: '3D high-relief door panel sculpted with traditional ethnic iconography and moisture-resistant exterior coating.',
+      specs_chip: 'Seasoned CP Teak • Thickness: 45mm',
+      image_url: 'https://images.unsplash.com/photo-1513519245088-0e12902e5a38?auto=format&fit=crop&w=800&q=80'
+    },
+    {
+      id: 'fb-5',
+      category: 'Retail & Event Displays',
+      sub_gallery: 'retail',
+      title: 'Precision 3D Backlit Corporate Reception Logo',
+      caption: 'Multi-tiered dimensional sign with chamfered aluminum composite edges and diffused 3000K LED halo lighting.',
+      specs_chip: 'Acrylic + Brushed Brass Finish',
+      image_url: 'https://images.unsplash.com/photo-1497366216548-37526070297c?auto=format&fit=crop&w=800&q=80'
+    },
+    {
+      id: 'fb-6',
+      category: 'Figurines & Art',
+      sub_gallery: 'art',
+      title: 'High-Precision 8K Resin Sacred Deity Murti',
+      caption: 'Finely sculpted in high-detail resin and hand-finished with an antique bronze patina.',
+      specs_chip: '8K Photopolymer Resin • Height: 12"',
+      image_url: 'https://images.unsplash.com/photo-1579783902614-a3fb3927b675?auto=format&fit=crop&w=800&q=80'
+    }
+  ];
+
+  function readPortfolioSessionCache() {
+    if (Array.isArray(portfolioMemoryCache) && portfolioMemoryCache.length > 0) {
+      return {
+        data: portfolioMemoryCache,
+        isFresh: Date.now() - portfolioMemoryFetchedAt < PORTFOLIO_CACHE_TTL_MS
+      };
+    }
+    try {
+      const raw = window.sessionStorage ? window.sessionStorage.getItem(PORTFOLIO_CACHE_KEY) : null;
+      if (!raw) return null;
+      const parsed = JSON.parse(raw);
+      if (parsed && Array.isArray(parsed.data) && parsed.data.length > 0) {
+        portfolioMemoryCache = parsed.data;
+        portfolioMemoryFetchedAt = Number(parsed.ts) || 0;
+        return {
+          data: parsed.data,
+          isFresh: Date.now() - portfolioMemoryFetchedAt < PORTFOLIO_CACHE_TTL_MS
+        };
+      }
+    } catch (_err) {
+      // Ignore storage access errors in restricted browsing modes
+    }
+    return null;
+  }
+
+  function writePortfolioSessionCache(records) {
+    if (!Array.isArray(records) || records.length === 0) return;
+    portfolioMemoryCache = records;
+    portfolioMemoryFetchedAt = Date.now();
+    try {
+      if (window.sessionStorage) {
+        window.sessionStorage.setItem(
+          PORTFOLIO_CACHE_KEY,
+          JSON.stringify({ ts: portfolioMemoryFetchedAt, data: records })
+        );
+      }
+    } catch (_err) {
+      // Ignore storage quota or private mode errors
+    }
+  }
+
+  async function fetchPortfolioGalleries(options = {}) {
+    const forceRefresh = Boolean(options.forceRefresh);
+    const cached = readPortfolioSessionCache();
+    if (!forceRefresh && cached && cached.isFresh) {
+      return cached.data;
+    }
+
+    if (portfolioInFlightPromise) {
+      return portfolioInFlightPromise;
+    }
+
+    portfolioInFlightPromise = (async () => {
+      try {
+        // Single streamlined query via direct REST fetch (avoids waiting for SDK boot)
+        const restRes = await fetchSupabaseRest(
+          'portfolio_galleries',
+          `select=${PORTFOLIO_SELECT_COLS}&order=created_at.desc`
+        );
+
+        if (!restRes.error && Array.isArray(restRes.data)) {
+          if (restRes.data.length > 0) {
+            writePortfolioSessionCache(restRes.data);
+          }
+          return restRes.data;
+        }
+
+        // Only retry via SDK if REST failed (do not cascade into nonexistent tables)
+        const client = getSupabaseClient();
+        if (client) {
+          const { data, error } = await client
+            .from('portfolio_galleries')
+            .select(PORTFOLIO_SELECT_COLS)
+            .order('created_at', { ascending: false });
+          if (!error && Array.isArray(data)) {
+            if (data.length > 0) {
+              writePortfolioSessionCache(data);
+            }
+            return data;
+          }
+        }
+
+        return cached ? cached.data : [];
+      } catch (_err) {
+        return cached ? cached.data : [];
+      } finally {
+        portfolioInFlightPromise = null;
+      }
+    })();
+
+    return portfolioInFlightPromise;
+  }
+
+  function normalizeGalleryCategory(cat) {
+    if (!cat) return '';
+    const lower = String(cat).toLowerCase();
+    if (lower.includes('decor')) return 'decor';
+    if (lower.includes('furnit') || lower.includes('wood')) return 'furniture';
+    if (lower.includes('retail') || lower.includes('display')) return 'retail';
+    if (lower.includes('art') || lower.includes('figurin') || lower.includes('resin') || lower.includes('sculpt')) return 'art';
+    if (lower.includes('cnc')) return 'cnc';
+    return lower;
+  }
+
+  function detectCurrentSubGalleryPage() {
+    const path = window.location.pathname.toLowerCase();
+    if (path.includes('gallery-decor')) return 'decor';
+    if (path.includes('gallery-furniture')) return 'furniture';
+    if (path.includes('gallery-retail')) return 'retail';
+    if (path.includes('gallery-art')) return 'art';
+    return null;
+  }
+
+  function getGalleryRecordsSignature(records) {
+    return (records || [])
+      .map((r) => `${r.id || ''}|${r.image_url || ''}|${r.title || ''}|${r.category || ''}|${r.sub_gallery || ''}`)
+      .join(';;');
+  }
+
+  function getGalleryColumnCount() {
+    if (window.innerWidth >= 1024) return 3;
+    if (window.innerWidth >= 640) return 2;
+    return 1;
+  }
+
+  function scheduleGalleryMasonryRebalance(container, delayMs = 0) {
+    if (!container) return;
+    if (delayMs > 0) {
+      if (container._masonryTimerId) {
+        clearTimeout(container._masonryTimerId);
+      }
+      container._masonryTimerId = setTimeout(() => {
+        container._masonryTimerId = null;
+        scheduleGalleryMasonryRebalance(container, 0);
+      }, delayMs);
+      return;
+    }
+
+    if (container._masonryRafId) {
+      cancelAnimationFrame(container._masonryRafId);
+    }
+    container._masonryRafId = requestAnimationFrame(() => {
+      container._masonryRafId = null;
+      layoutGalleryMasonry(container);
+    });
+  }
+
+  function bindGalleryMasonryImages(container, items) {
+    items.forEach((item) => {
+      const images = item.querySelectorAll('img');
+      images.forEach((img) => {
+        if (img.dataset.masonryBound === 'true') return;
+        img.dataset.masonryBound = 'true';
+        if (!img.complete) {
+          const onSettle = () => scheduleGalleryMasonryRebalance(container, 35);
+          img.addEventListener('load', onSettle, { once: true });
+          img.addEventListener('error', onSettle, { once: true });
+        }
+      });
+    });
+  }
+
+  function layoutGalleryMasonry(container, itemsOverride) {
+    if (!container) return;
+
+    let items;
+    const isFreshRender = Array.isArray(itemsOverride);
+    if (isFreshRender) {
+      items = itemsOverride.filter(Boolean);
+      container._masonryItems = items.slice();
+    } else if (Array.isArray(container._masonryItems) && container._masonryItems.length > 0) {
+      items = container._masonryItems.filter((el) => el && container.contains(el));
+      if (items.length === 0) {
+        items = Array.from(container.querySelectorAll('.gallery-item'));
+        container._masonryItems = items.slice();
+      }
+    } else {
+      items = Array.from(container.querySelectorAll('.gallery-item'));
+      container._masonryItems = items.slice();
+    }
+
+    const visibleItems = items.filter((item) => item.style.display !== 'none');
+    if (visibleItems.length === 0) return;
+
+    const colCount = getGalleryColumnCount();
+    const existingCols = Array.from(container.children).filter(
+      (child) => child.classList && child.classList.contains('gallery-masonry-col')
+    );
+
+    // Fresh mount or column count change: build all columns off-DOM in ONE write
+    // (zero forced synchronous layout reads inside the mount loop), then schedule one rebalance.
+    if (isFreshRender || existingCols.length !== colCount) {
+      const cols = [];
+      const frag = document.createDocumentFragment();
+      for (let c = 0; c < colCount; c += 1) {
+        const col = document.createElement('div');
+        col.className = 'gallery-masonry-col';
+        cols.push(col);
+        frag.appendChild(col);
+      }
+
+      visibleItems.forEach((item, index) => {
+        const targetCol = index < colCount ? index : index % colCount;
+        cols[targetCol].appendChild(item);
+      });
+
+      container.innerHTML = '';
+      container.appendChild(frag);
+      container._masonryColCount = colCount;
+
+      bindGalleryMasonryImages(container, visibleItems);
+      if (visibleItems.length > colCount) {
+        scheduleGalleryMasonryRebalance(container, 0);
+      }
+      return;
+    }
+
+    // Batched READ phase: read all rendered heights in one pass before any DOM writes.
+    const heights = visibleItems.map((item) => item.offsetHeight || 0);
+
+    // Pure JS shortest-column calculation (first N cards always stay side-by-side in Columns 1..N).
+    const colHeights = new Array(colCount).fill(0);
+    const assignments = Array.from({ length: colCount }, () => []);
+
+    visibleItems.forEach((item, index) => {
+      let targetCol = 0;
+      if (index < colCount) {
+        targetCol = index;
+      } else {
+        let shortestHeight = colHeights[0];
+        for (let c = 1; c < colCount; c += 1) {
+          if (colHeights[c] < shortestHeight) {
+            shortestHeight = colHeights[c];
+            targetCol = c;
+          }
+        }
+      }
+      assignments[targetCol].push(item);
+      colHeights[targetCol] += heights[index] + GALLERY_MASONRY_GAP;
+    });
+
+    // Skip DOM updates completely if every card is already in its optimal column and slot.
+    let alreadyBalanced = true;
+    for (let c = 0; c < colCount; c += 1) {
+      const currentChildren = existingCols[c].children;
+      if (currentChildren.length !== assignments[c].length) {
+        alreadyBalanced = false;
+        break;
+      }
+      for (let j = 0; j < assignments[c].length; j += 1) {
+        if (currentChildren[j] !== assignments[c][j]) {
+          alreadyBalanced = false;
+          break;
+        }
+      }
+      if (!alreadyBalanced) break;
+    }
+
+    // Batched WRITE phase: move nodes only when column balance actually changed.
+    if (!alreadyBalanced) {
+      for (let c = 0; c < colCount; c += 1) {
+        const col = existingCols[c];
+        assignments[c].forEach((item) => {
+          col.appendChild(item);
+        });
+      }
+    }
+
+    bindGalleryMasonryImages(container, visibleItems);
+  }
+
+  function renderGalleryLoadingSkeleton(container) {
+    if (!container) return;
+    container.setAttribute('aria-busy', 'true');
+    container._masonryItems = [];
+    container._masonryColCount = 0;
+    container.innerHTML = `
+      <div class="gallery-skeleton-card" aria-hidden="true">
+        <div class="gallery-skeleton-media"></div>
+        <div class="gallery-skeleton-body">
+          <div class="gallery-skeleton-line gallery-skeleton-line-title"></div>
+          <div class="gallery-skeleton-line"></div>
+          <div class="gallery-skeleton-line gallery-skeleton-line-short"></div>
+        </div>
+      </div>
+      <div class="gallery-skeleton-card" aria-hidden="true">
+        <div class="gallery-skeleton-media gallery-skeleton-media-tall"></div>
+        <div class="gallery-skeleton-body">
+          <div class="gallery-skeleton-line gallery-skeleton-line-title"></div>
+          <div class="gallery-skeleton-line"></div>
+          <div class="gallery-skeleton-line gallery-skeleton-line-short"></div>
+        </div>
+      </div>
+      <div class="gallery-skeleton-card" aria-hidden="true">
+        <div class="gallery-skeleton-media"></div>
+        <div class="gallery-skeleton-body">
+          <div class="gallery-skeleton-line gallery-skeleton-line-title"></div>
+          <div class="gallery-skeleton-line"></div>
+          <div class="gallery-skeleton-line gallery-skeleton-line-short"></div>
+        </div>
+      </div>
+    `;
+  }
+
+  function renderGalleryRecords(container, records) {
+    if (!container) return;
+    container.removeAttribute('aria-busy');
+    container._masonryItems = [];
+    container._masonryColCount = 0;
+
+    if (!records || records.length === 0) {
+      container.innerHTML = '';
+      const emptyState = document.createElement('div');
+      emptyState.className = 'gallery-empty-state';
+      emptyState.innerHTML = `
+        <p style="font-family: 'Montserrat', sans-serif; font-size: 1rem; margin-bottom: 0.5rem; font-weight: 600;">
+          No portfolio items found in this discipline.
+        </p>
+        <p style="font-size: 0.85rem; opacity: 0.8;">
+          New physical commissions are continuously uploaded via the Studio Admin Desk.
+        </p>
+      `;
+      container.appendChild(emptyState);
+      return;
+    }
+
+    const cardElements = records.map((record, idx) => {
+      const categoryName = record.category || 'Custom Fabrication';
+      const titleText = record.title || 'Atelier Commission';
+      const imageUrl =
+        record.image_url ||
+        'https://images.unsplash.com/photo-1600585154340-be6161a56a0c?auto=format&fit=crop&w=800&q=80';
+      const normCat = normalizeGalleryCategory(categoryName);
+
+      const cardEl = document.createElement('article');
+      cardEl.className = 'gallery-item';
+      cardEl.dataset.category = normCat;
+      cardEl.dataset.subGallery = record.sub_gallery || 'all';
+
+      const imgWrap = document.createElement('div');
+      imgWrap.className = 'gallery-image-wrap';
+
+      const img = document.createElement('img');
+      img.src = imageUrl;
+      img.alt = titleText;
+      img.decoding = 'async';
+      // Keep the first visible row eager for fast first paint; lazy-load below-the-fold cards
+      if (idx < 3) {
+        img.loading = 'eager';
+        try {
+          img.fetchPriority = 'high';
+        } catch (_err) {
+          // Ignore if fetchPriority is unsupported
+        }
+      } else {
+        img.loading = 'lazy';
+      }
+      img.onerror = () => {
+        img.onerror = null;
+        img.src = 'https://images.unsplash.com/photo-1600585154340-be6161a56a0c?auto=format&fit=crop&w=800&q=80';
+      };
+
+      imgWrap.appendChild(img);
+      cardEl.appendChild(imgWrap);
+
+      const infoWrap = document.createElement('div');
+      infoWrap.className = 'gallery-info';
+
+      const titleEl = document.createElement('h3');
+      titleEl.className = 'gallery-title';
+      titleEl.textContent = titleText;
+      infoWrap.appendChild(titleEl);
+
+      if (record.caption) {
+        const captionEl = document.createElement('p');
+        captionEl.className = 'gallery-caption';
+        captionEl.textContent = record.caption;
+        infoWrap.appendChild(captionEl);
+      }
+
+      if (record.specs_chip) {
+        const chipEl = document.createElement('div');
+        chipEl.className = 'gallery-specs-chip';
+        const chipSpan = document.createElement('span');
+        chipSpan.textContent = record.specs_chip;
+        chipEl.appendChild(chipSpan);
+        infoWrap.appendChild(chipEl);
+      }
+
+      cardEl.appendChild(infoWrap);
+      return cardEl;
+    });
+
+    layoutGalleryMasonry(container, cardElements);
+  }
+
+  function initGalleryMasonry() {
+    const galleryGrid = document.querySelector('.gallery-grid');
+    if (!galleryGrid) return;
+
+    // Smart resize handler: ignores vertical-only mobile address bar resizes
+    if (!window._galleryResizeBound) {
+      window._galleryResizeBound = true;
+      let lastWidth = window.innerWidth;
+      let lastCols = getGalleryColumnCount();
+      let resizeTimer = null;
+
+      window.addEventListener(
+        'resize',
+        () => {
+          const currentWidth = window.innerWidth;
+          if (currentWidth === lastWidth) return;
+
+          if (resizeTimer) clearTimeout(resizeTimer);
+          resizeTimer = setTimeout(() => {
+            const nextWidth = window.innerWidth;
+            const nextCols = getGalleryColumnCount();
+            const widthDelta = Math.abs(nextWidth - lastWidth);
+            if (nextCols !== lastCols || widthDelta > 24) {
+              lastWidth = nextWidth;
+              lastCols = nextCols;
+              document.querySelectorAll('.gallery-grid').forEach((grid) => {
+                layoutGalleryMasonry(grid);
+              });
+            }
+          }, 150);
+        },
+        { passive: true }
+      );
+
+      if (document.fonts && document.fonts.ready) {
+        document.fonts.ready.then(() => {
+          document.querySelectorAll('.gallery-grid').forEach((grid) => {
+            scheduleGalleryMasonryRebalance(grid, 0);
+          });
+        });
+      }
+    }
+
+    // Unified single-query gallery hydration with instant cache render + background sync
+    if (galleryGrid.dataset.galleryPageInit === 'true') return;
+    galleryGrid.dataset.galleryPageInit = 'true';
+
+    const tabButtons = document.querySelectorAll('.gallery-tab-btn');
+    const pageTitle = document.getElementById('gallery-page-title');
+    const pageDesc = document.getElementById('gallery-page-desc');
+
+    const titleMap = {
+      all: 'All Production Disciplines',
+      decor: 'Custom Home Decor',
+      furniture: 'Furniture & Woodworking',
+      retail: 'Retail & Event Displays',
+      art: 'Figurines & Art Sculptures'
+    };
+
+    const descMap = {
+      all: 'A curated photographic collection of custom physical commissions fabricated at our Guwahati atelier, featuring precision CNC carving, textured wall relief claddings, and high-detail resin 3D printing.',
+      decor: 'Bespoke clocks, carved pooja room backdrops, intricate jali partitions, nameplates, and sculptural interior statement pieces tailored to your exact floor plan.',
+      furniture: 'Continuous wardrobe surface textures, carved main entrance door shutters, fluted cabinet panels, and organic parametric acoustic wave structures.',
+      retail: '3D corporate reception backdrops, chiseled signage, branded retail pedestals, and experiential commercial event centerpieces.',
+      art: 'High-precision resin deity murti figurines, lifelike memorial portrait busts, and intricate custom collectibles sculpted in detail by our studio artists.'
+    };
+
+    const subGalPage = detectCurrentSubGalleryPage();
+    const urlParams = new URLSearchParams(window.location.search);
+    let activeCategory = (subGalPage || urlParams.get('category') || 'all').toLowerCase().trim();
+    let allPortfolioRecords = [];
+    let renderedSignature = '';
+
+    function filterByCategory(records, categoryKey) {
+      const normalizedKey = (categoryKey || 'all').toLowerCase().trim();
+      if (normalizedKey === 'all') return records;
+      return records.filter((record) => {
+        const itemNorm = normalizeGalleryCategory(record.category);
+        const subGal = (record.sub_gallery || '').toLowerCase().trim();
+        const rawLower = (record.category || '').toLowerCase();
+        return (
+          subGal === normalizedKey ||
+          itemNorm === normalizedKey ||
+          rawLower.includes(normalizedKey) ||
+          (itemNorm && normalizedKey.includes(itemNorm))
+        );
+      });
+    }
+
+    function applyCategoryView(categoryKey, updateHeading) {
+      activeCategory = (categoryKey || 'all').toLowerCase().trim();
+
+      if (tabButtons && tabButtons.length > 0) {
+        tabButtons.forEach((btn) => {
+          const btnCat = (btn.dataset.category || btn.dataset.filter || '').toLowerCase().trim();
+          btn.classList.toggle('active', btnCat === activeCategory);
+        });
+      }
+
+      if (updateHeading) {
+        if (titleMap[activeCategory] && pageTitle) {
+          pageTitle.textContent = titleMap[activeCategory];
+        }
+        if (descMap[activeCategory] && pageDesc) {
+          pageDesc.textContent = descMap[activeCategory];
+        }
+      }
+
+      const filtered = filterByCategory(allPortfolioRecords, activeCategory);
+      const nextSig = `${activeCategory}::${getGalleryRecordsSignature(filtered)}`;
+      if (nextSig === renderedSignature) return;
+      renderedSignature = nextSig;
+      renderGalleryRecords(galleryGrid, filtered);
+    }
+
+    if (tabButtons && tabButtons.length > 0) {
+      tabButtons.forEach((button) => {
+        button.addEventListener('click', (e) => {
+          e.preventDefault();
+          const selected = button.dataset.category || button.dataset.filter || 'all';
+          applyCategoryView(selected, true);
+        });
+      });
+    }
+
+    // 1. If session/memory cache already has live portfolio data, render immediately (0ms wait)
+    const cached = readPortfolioSessionCache();
+    if (cached && cached.data.length > 0) {
+      allPortfolioRecords = cached.data;
+      applyCategoryView(activeCategory, activeCategory !== 'all');
+      if (cached.isFresh) return;
+    } else if (!galleryGrid.querySelector('.gallery-skeleton-card')) {
+      renderGalleryLoadingSkeleton(galleryGrid);
+    }
+
+    // 2. Single streamlined network fetch (or silent background refresh if cache was stale)
+    fetchPortfolioGalleries({ forceRefresh: Boolean(cached && !cached.isFresh) }).then((fetched) => {
+      const resolved = Array.isArray(fetched) && fetched.length > 0 ? fetched : GALLERY_FALLBACK_RECORDS;
+      allPortfolioRecords = resolved;
+      applyCategoryView(activeCategory, activeCategory !== 'all');
+    });
+  }
+
+  /**
+   * 11. INTERACTIVE HERO IMAGE CAROUSEL CONTROLLER (For index.html)
+   * Provides smooth cursor-driven glide on pointer devices, free mouse drag,
+   * native touch swipe on phones/tablets, and native trackpad/wheel horizontal scroll
+   * with a single unified requestAnimationFrame loop and seamless infinite wrap.
+   */
+  function initHeroImageCarousel() {
+    const section = document.querySelector('.infinite-marquee-section');
+    if (!section) return;
+
+    const viewport = section.querySelector('.marquee-viewport');
+    const track = viewport ? viewport.querySelector('.marquee-track') : null;
+    if (!viewport || !track) return;
+
+    // Guard against duplicate initialization or overlapping loops
+    if (viewport.dataset.carouselInitialized === 'true') return;
+    viewport.dataset.carouselInitialized = 'true';
+
+    const prefersReducedMotion =
+      typeof window.matchMedia === 'function' &&
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+    const AUTO_DRIFT_SPEED = prefersReducedMotion ? 0 : 42;
+    const CURSOR_MAX_SPEED = 320;
+    const CURSOR_DEADZONE = 0.14;
+    const MANUAL_SCROLL_RESUME_MS = 420;
+
+    let halfWidth = 0;
+    let virtualPos = 0;
+    let lastAppliedScrollLeft = 0;
+    let currentVelocity = AUTO_DRIFT_SPEED;
+    let coastVelocity = 0;
+
+    let isPointerHovering = false;
+    let pointerNormX = 0;
+    let isDragging = false;
+    let didDragMove = false;
+    let dragStartX = 0;
+    let dragStartY = 0;
+    let pressedSlideImg = null;
+    let activePointerId = null;
+    let lastDragX = 0;
+    let lastDragTime = 0;
+    let dragVelocity = 0;
+    let isTouching = false;
+    let touchStartX = 0;
+    let touchStartY = 0;
+    let touchStartScrollLeft = 0;
+    let touchStartTime = 0;
+    let touchMoved = false;
+    let tappedSlideImg = null;
+    let lastUserScrollTime = 0;
+    let hasPositionedStart = false;
+    let rafId = null;
+    let lastFrameTime = performance.now();
+
+    // Centered Image Preview Lightbox state and helpers
+    const lightbox = document.getElementById('carousel-image-lightbox');
+    const lightboxImg = document.getElementById('carousel-lightbox-image');
+    const lightboxCloseBtn = document.getElementById('carousel-lightbox-close');
+    let isLightboxOpen = false;
+    let lightboxOpenedAt = 0;
+    let prevBodyOverflow = '';
+    let prevBodyPaddingRight = '';
+
+    function resolvePreviewAlt(imgEl) {
+      if (!imgEl) return 'Showcase Preview';
+      const directAlt = (imgEl.getAttribute('alt') || '').trim();
+      if (directAlt) return directAlt;
+      const src = imgEl.currentSrc || imgEl.src || '';
+      if (src) {
+        const match = Array.from(track.querySelectorAll('.marquee-slide img')).find((candidate) => {
+          const candidateSrc = candidate.currentSrc || candidate.src || '';
+          const candidateAlt = (candidate.getAttribute('alt') || '').trim();
+          return candidateSrc === src && candidateAlt.length > 0;
+        });
+        if (match) return match.getAttribute('alt').trim();
+      }
+      return 'Showcase Preview';
+    }
+
+    function openCarouselLightbox(imgEl) {
+      if (!lightbox || !lightboxImg || !imgEl) return;
+      const src = imgEl.currentSrc || imgEl.src;
+      if (!src) return;
+
+      lightboxImg.src = src;
+      lightboxImg.alt = resolvePreviewAlt(imgEl);
+
+      if (!isLightboxOpen) {
+        const scrollbarWidth = window.innerWidth - document.documentElement.clientWidth;
+        prevBodyOverflow = document.body.style.overflow;
+        prevBodyPaddingRight = document.body.style.paddingRight;
+        document.body.style.overflow = 'hidden';
+        if (scrollbarWidth > 0) {
+          document.body.style.paddingRight = `${scrollbarWidth}px`;
+        }
+      }
+
+      isLightboxOpen = true;
+      lightboxOpenedAt = performance.now();
+      isPointerHovering = false;
+      coastVelocity = 0;
+      currentVelocity = 0;
+
+      lightbox.hidden = false;
+      lightbox.setAttribute('aria-hidden', 'false');
+      lightbox.classList.add('is-open');
+
+      if (lightboxCloseBtn) {
+        lightboxCloseBtn.focus({ preventScroll: true });
+      }
+    }
+
+    function closeCarouselLightbox() {
+      if (!lightbox || !isLightboxOpen) return;
+
+      isLightboxOpen = false;
+      lightbox.classList.remove('is-open');
+      lightbox.setAttribute('aria-hidden', 'true');
+      lightbox.hidden = true;
+
+      if (lightboxImg) {
+        lightboxImg.src = '';
+        lightboxImg.alt = '';
+      }
+
+      document.body.style.overflow = prevBodyOverflow;
+      document.body.style.paddingRight = prevBodyPaddingRight;
+      lastFrameTime = performance.now();
+      lastUserScrollTime = performance.now() - MANUAL_SCROLL_RESUME_MS;
+    }
+
+    if (lightbox && lightbox.dataset.lightboxBound !== 'true') {
+      lightbox.dataset.lightboxBound = 'true';
+
+      lightbox.addEventListener('click', (e) => {
+        if (performance.now() - lightboxOpenedAt < 180) return;
+        if (e.target === lightbox || e.target.classList.contains('carousel-lightbox-dialog')) {
+          closeCarouselLightbox();
+        }
+      });
+
+      if (lightboxCloseBtn) {
+        lightboxCloseBtn.addEventListener('click', (e) => {
+          e.stopPropagation();
+          closeCarouselLightbox();
+        });
+      }
+
+      document.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape' && isLightboxOpen) {
+          closeCarouselLightbox();
+        }
+      });
+    }
+
+    function getMaxScrollLeft() {
+      return Math.max(0, viewport.scrollWidth - viewport.clientWidth);
+    }
+
+    function applyScrollPosition(pos) {
+      viewport.scrollLeft = pos;
+      lastAppliedScrollLeft = viewport.scrollLeft;
+    }
+
+    function wrapVirtualPos(pos) {
+      if (halfWidth <= 0) return Math.max(0, pos);
+      const maxScroll = getMaxScrollLeft();
+      if (maxScroll <= 0) return 0;
+
+      let wrapped = pos;
+      if (maxScroll >= halfWidth) {
+        let guard = 0;
+        while (wrapped >= maxScroll - 1 && guard < 4) {
+          wrapped -= halfWidth;
+          guard += 1;
+        }
+        guard = 0;
+        while (wrapped <= 1 && guard < 4) {
+          wrapped += halfWidth;
+          guard += 1;
+        }
+        return Math.max(0, Math.min(maxScroll, wrapped));
+      }
+
+      // Fallback for ultrawide viewports where track halfWidth is narrower than viewport width
+      if (wrapped >= maxScroll) {
+        wrapped = wrapped % maxScroll;
+      } else if (wrapped < 0) {
+        wrapped = maxScroll + (wrapped % maxScroll);
+      }
+      return Math.max(0, Math.min(maxScroll, wrapped));
+    }
+
+    function disableSlideImageDrag() {
+      track.querySelectorAll('img').forEach((img) => {
+        img.draggable = false;
+        if (img.dataset.carouselImgBound !== 'true') {
+          img.dataset.carouselImgBound = 'true';
+          if (!img.complete) {
+            img.addEventListener('load', refreshMetrics, { once: true });
+            img.addEventListener('error', refreshMetrics, { once: true });
+          }
+        }
+      });
+    }
+
+    function refreshMetrics() {
+      disableSlideImageDrag();
+      const totalWidth = track.scrollWidth;
+      const nextHalf = totalWidth > 0 ? totalWidth / 2 : 0;
+      if (nextHalf <= 0) return;
+
+      halfWidth = nextHalf;
+      const maxScroll = getMaxScrollLeft();
+
+      if (!hasPositionedStart) {
+        hasPositionedStart = true;
+        // Start at halfWidth (identical visually to slide 1) when room allows so
+        // immediate leftward and rightward swipes both scroll freely without hitting 0.
+        const initialPos = halfWidth <= maxScroll ? halfWidth : 0;
+        virtualPos = initialPos;
+        applyScrollPosition(virtualPos);
+      } else {
+        virtualPos = wrapVirtualPos(viewport.scrollLeft);
+        applyScrollPosition(virtualPos);
+      }
+    }
+
+    track._refreshCarouselMetrics = refreshMetrics;
+
+    // Prevent native browser image drag ghost while dragging track
+    viewport.addEventListener('dragstart', (e) => {
+      e.preventDefault();
+    });
+
+    // Pointer hover and cursor-driven glide (mouse/pen only)
+    function updatePointerPosition(e) {
+      const rect = viewport.getBoundingClientRect();
+      if (rect.width <= 0) return;
+      const rawNorm = ((e.clientX - rect.left) / rect.width) * 2 - 1;
+      pointerNormX = Math.max(-1, Math.min(1, rawNorm));
+    }
+
+    viewport.addEventListener('pointerenter', (e) => {
+      if (e.pointerType === 'touch' || isLightboxOpen) return;
+      isPointerHovering = true;
+      updatePointerPosition(e);
+    });
+
+    viewport.addEventListener('pointermove', (e) => {
+      if (e.pointerType === 'touch' || isLightboxOpen) return;
+      isPointerHovering = true;
+      updatePointerPosition(e);
+
+      if (!isDragging || e.pointerId !== activePointerId) return;
+
+      if (!didDragMove) {
+        const movedX = Math.abs(e.clientX - dragStartX);
+        const movedY = Math.abs(e.clientY - dragStartY);
+        if (movedX <= 6 && movedY <= 6) return;
+        didDragMove = true;
+        viewport.classList.add('is-dragging');
+        try {
+          viewport.setPointerCapture(e.pointerId);
+        } catch (_err) {
+          // Ignore capture errors on synthetic events
+        }
+        lastDragX = e.clientX;
+        lastDragTime = performance.now();
+        return;
+      }
+
+      const now = performance.now();
+      const dx = e.clientX - lastDragX;
+      const dt = Math.max(0.004, (now - lastDragTime) / 1000);
+      lastDragX = e.clientX;
+      lastDragTime = now;
+
+      if (Math.abs(dx) > 0) {
+        const instantVel = -dx / dt;
+        dragVelocity = dragVelocity * 0.45 + Math.max(-1400, Math.min(1400, instantVel)) * 0.55;
+        virtualPos = wrapVirtualPos(virtualPos - dx);
+        applyScrollPosition(virtualPos);
+      }
+    });
+
+    viewport.addEventListener('pointerleave', (e) => {
+      if (e.pointerType === 'touch') return;
+      isPointerHovering = false;
+      if (isDragging && e.pointerId === activePointerId) {
+        endMouseDrag(e, true);
+      }
+    });
+
+    // Free click-and-drag for mouse/pen devices (clean clicks open image preview)
+    viewport.addEventListener('pointerdown', (e) => {
+      if (e.pointerType === 'touch' || e.button !== 0 || isLightboxOpen) return;
+      isDragging = true;
+      didDragMove = false;
+      activePointerId = e.pointerId;
+      dragStartX = e.clientX;
+      dragStartY = e.clientY;
+      lastDragX = e.clientX;
+      lastDragTime = performance.now();
+      pressedSlideImg = e.target && e.target.closest ? e.target.closest('.marquee-slide img') : null;
+      dragVelocity = 0;
+      coastVelocity = 0;
+      currentVelocity = 0;
+      virtualPos = viewport.scrollLeft;
+    });
+
+    function endMouseDrag(e, isCancelled) {
+      if (!isDragging) return;
+      const wasDrag = didDragMove;
+      const clickedImg = pressedSlideImg;
+
+      isDragging = false;
+      didDragMove = false;
+      pressedSlideImg = null;
+      viewport.classList.remove('is-dragging');
+      if (activePointerId !== null) {
+        try {
+          if (viewport.hasPointerCapture && viewport.hasPointerCapture(activePointerId)) {
+            viewport.releasePointerCapture(activePointerId);
+          }
+        } catch (_err) {
+          // Ignore release errors
+        }
+      }
+      activePointerId = null;
+
+      if (!wasDrag && !isCancelled && clickedImg) {
+        openCarouselLightbox(clickedImg);
+        return;
+      }
+
+      const now = performance.now();
+      if (wasDrag && now - lastDragTime < 85 && Math.abs(dragVelocity) > 25) {
+        coastVelocity = dragVelocity;
+      } else {
+        coastVelocity = 0;
+      }
+      lastUserScrollTime = now;
+      if (e && e.pointerType !== 'touch') {
+        updatePointerPosition(e);
+      }
+    }
+
+    viewport.addEventListener('pointerup', (e) => endMouseDrag(e, false));
+    viewport.addEventListener('pointercancel', (e) => endMouseDrag(e, true));
+
+    // Native touch swipe handling (phones and touch tablets) + clean tap-to-preview
+    viewport.addEventListener(
+      'touchstart',
+      (e) => {
+        if (isLightboxOpen) return;
+        isTouching = true;
+        isPointerHovering = false;
+        coastVelocity = 0;
+        currentVelocity = 0;
+        virtualPos = viewport.scrollLeft;
+        lastAppliedScrollLeft = viewport.scrollLeft;
+
+        if (e.touches && e.touches.length === 1) {
+          touchStartX = e.touches[0].clientX;
+          touchStartY = e.touches[0].clientY;
+          touchStartScrollLeft = viewport.scrollLeft;
+          touchStartTime = performance.now();
+          touchMoved = false;
+          tappedSlideImg = e.target && e.target.closest ? e.target.closest('.marquee-slide img') : null;
+        } else {
+          touchMoved = true;
+          tappedSlideImg = null;
+        }
+      },
+      { passive: true }
+    );
+
+    viewport.addEventListener(
+      'touchmove',
+      (e) => {
+        if (!isTouching || touchMoved) return;
+        if (!e.touches || e.touches.length !== 1) {
+          touchMoved = true;
+          return;
+        }
+        const dx = Math.abs(e.touches[0].clientX - touchStartX);
+        const dy = Math.abs(e.touches[0].clientY - touchStartY);
+        if (dx > 10 || dy > 10) {
+          touchMoved = true;
+        }
+      },
+      { passive: true }
+    );
+
+    function onTouchFinish(isCancelled) {
+      const tapImg = tappedSlideImg;
+      const wasTap =
+        !isCancelled &&
+        !touchMoved &&
+        Boolean(tapImg) &&
+        Math.abs(viewport.scrollLeft - touchStartScrollLeft) <= 6 &&
+        performance.now() - touchStartTime < 450;
+
+      isTouching = false;
+      touchMoved = false;
+      tappedSlideImg = null;
+      lastUserScrollTime = performance.now();
+      virtualPos = viewport.scrollLeft;
+      lastAppliedScrollLeft = viewport.scrollLeft;
+
+      if (wasTap) {
+        openCarouselLightbox(tapImg);
+      }
+    }
+
+    viewport.addEventListener('touchend', () => onTouchFinish(false), { passive: true });
+    viewport.addEventListener('touchcancel', () => onTouchFinish(true), { passive: true });
+
+    // Passive trackpad and horizontal wheel detection without blocking vertical page scroll
+    viewport.addEventListener(
+      'wheel',
+      (e) => {
+        if (isLightboxOpen) return;
+        const isHorizontalWheel = Math.abs(e.deltaX) > 0 || (e.shiftKey && Math.abs(e.deltaY) > 0);
+        if (!isHorizontalWheel) return;
+        lastUserScrollTime = performance.now();
+        coastVelocity = 0;
+        currentVelocity = 0;
+        virtualPos = viewport.scrollLeft;
+        lastAppliedScrollLeft = viewport.scrollLeft;
+      },
+      { passive: true }
+    );
+
+    // Detect genuine native scroll (touch momentum or trackpad inertia) vs programmatic scroll
+    viewport.addEventListener(
+      'scroll',
+      () => {
+        if (isDragging || isLightboxOpen) return;
+        const currentLeft = viewport.scrollLeft;
+        if (Math.abs(currentLeft - lastAppliedScrollLeft) <= 2) return;
+
+        virtualPos = currentLeft;
+        lastAppliedScrollLeft = currentLeft;
+        lastUserScrollTime = performance.now();
+        coastVelocity = 0;
+        currentVelocity = 0;
+
+        // Only wrap native scroll if it reaches the very edge so native momentum is not interrupted
+        if (halfWidth > 0) {
+          const maxScroll = getMaxScrollLeft();
+          if (currentLeft <= 1 && halfWidth <= maxScroll) {
+            virtualPos = currentLeft + halfWidth;
+            applyScrollPosition(virtualPos);
+          } else if (maxScroll > 0 && currentLeft >= maxScroll - 1 && currentLeft >= halfWidth) {
+            virtualPos = currentLeft - halfWidth;
+            applyScrollPosition(virtualPos);
+          }
+        }
+      },
+      { passive: true }
+    );
+
+    function computeCursorTargetVelocity() {
+      const absNorm = Math.abs(pointerNormX);
+      if (absNorm <= CURSOR_DEADZONE) return 0;
+      const scaled = (absNorm - CURSOR_DEADZONE) / (1 - CURSOR_DEADZONE);
+      const curve = scaled * scaled * 0.65 + scaled * 0.35;
+      return Math.sign(pointerNormX) * curve * CURSOR_MAX_SPEED;
+    }
+
+    function step(now) {
+      const dt = Math.min(0.05, Math.max(0.001, (now - lastFrameTime) / 1000));
+      lastFrameTime = now;
+
+      if (!document.hidden && !isLightboxOpen && halfWidth > 0) {
+        const inManualCooldown = now - lastUserScrollTime < MANUAL_SCROLL_RESUME_MS;
+
+        if (isDragging || isTouching) {
+          // User directly controls position via drag or touch
+        } else if (Math.abs(coastVelocity) > 8) {
+          // Smooth inertial coast right after mouse drag release
+          virtualPos = wrapVirtualPos(virtualPos + coastVelocity * dt);
+          applyScrollPosition(virtualPos);
+          coastVelocity *= Math.exp(-5.5 * dt);
+          if (Math.abs(coastVelocity) <= 8) {
+            coastVelocity = 0;
+          }
+        } else if (!inManualCooldown) {
+          // Sync with current DOM scrollLeft in case native momentum just settled
+          if (Math.abs(viewport.scrollLeft - lastAppliedScrollLeft) > 2) {
+            virtualPos = viewport.scrollLeft;
+            lastAppliedScrollLeft = viewport.scrollLeft;
+          }
+
+          const targetVelocity = isPointerHovering
+            ? computeCursorTargetVelocity()
+            : AUTO_DRIFT_SPEED;
+
+          const blend = 1 - Math.exp(-7 * dt);
+          currentVelocity += (targetVelocity - currentVelocity) * blend;
+
+          if (Math.abs(currentVelocity) > 0.5) {
+            virtualPos = wrapVirtualPos(virtualPos + currentVelocity * dt);
+            applyScrollPosition(virtualPos);
+          } else {
+            currentVelocity = 0;
+          }
+        }
+      }
+
+      rafId = requestAnimationFrame(step);
+    }
+
+    // Recalculate metrics when Supabase swaps slides or viewport resizes
+    if (typeof MutationObserver !== 'undefined') {
+      const observer = new MutationObserver(() => {
+        requestAnimationFrame(refreshMetrics);
+      });
+      observer.observe(track, { childList: true });
+    }
+
+    if (typeof ResizeObserver !== 'undefined') {
+      const resizeObserver = new ResizeObserver(() => {
+        refreshMetrics();
+      });
+      resizeObserver.observe(viewport);
+    } else {
+      window.addEventListener('resize', refreshMetrics, { passive: true });
+    }
+
+    window.addEventListener('load', refreshMetrics, { once: true });
+
+    refreshMetrics();
+    lastFrameTime = performance.now();
+    rafId = requestAnimationFrame(step);
+
+    // Clean up only if page unloads
+    window.addEventListener('pagehide', () => {
+      if (rafId !== null) {
+        cancelAnimationFrame(rafId);
+        rafId = null;
+      }
+    });
+  }
+
   // Self-Initialization on DOMContentLoaded
   document.addEventListener('DOMContentLoaded', () => {
     initSmoothScrolling();
     initStickyHeader();
     initMobileNav();
+    initHeroImageCarousel();
+    initGalleryMasonry();
     loadCatalog();
     loadProductDetail();
     initContactForm();
@@ -1803,6 +2960,8 @@
   // Export functions to window for global or external script access if needed
   window.Tridimensional = {
     generateWhatsAppLink,
+    layoutGalleryMasonry,
+    fetchPortfolioGalleries,
     STUDIO_WHATSAPP_NUMBER,
     STUDIO_EMAIL
   };

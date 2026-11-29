@@ -15,6 +15,7 @@
     <!-- Google Fonts & Architectural Stylesheet -->
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link rel="preconnect" href="https://merpldiljqqirpognrlp.supabase.co" crossorigin />
     <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,400;0,600;0,700;0,800;0,900;1,400;1,700;1,800&family=Montserrat:wght@300;400;500;600;700;800&display=swap" rel="stylesheet" />
     <link rel="stylesheet" href="/style.css" />
   </head>
@@ -34,7 +35,6 @@
           <a href="index.html" class="nav-link">Home</a>
           <a href="about.html" class="nav-link">About Us</a>
           <a href="catalog.html" class="nav-link">Capabilities / Catalog</a>
-          <a href="gallery.html" class="nav-link active">Gallery</a>
           <a href="blog.html" class="nav-link">Blog</a>
           <a href="contact.html" class="nav-link">Contact</a>
           <a href="contact.html" class="btn btn-solid btn-sm nav-cta-btn">Order Now</a>
@@ -71,11 +71,11 @@
 
           <!-- Category Quick-Filter Tabs -->
           <div class="gallery-filter-tabs">
-            <button class="gallery-tab-btn" data-filter="all">All Disciplines</button>
-            <button class="gallery-tab-btn active" data-filter="decor">Home Decor</button>
-            <button class="gallery-tab-btn" data-filter="furniture">Furniture & Woodworking</button>
-            <button class="gallery-tab-btn" data-filter="retail">Retail & Event Displays</button>
-            <button class="gallery-tab-btn" data-filter="art">Figurines & Art</button>
+            <button class="gallery-tab-btn" data-category="all" data-filter="all">All Disciplines</button>
+            <button class="gallery-tab-btn active" data-category="decor" data-filter="decor">Home Decor</button>
+            <button class="gallery-tab-btn" data-category="furniture" data-filter="furniture">Furniture & Woodworking</button>
+            <button class="gallery-tab-btn" data-category="retail" data-filter="retail">Retail & Event Displays</button>
+            <button class="gallery-tab-btn" data-category="art" data-filter="art">Figurines & Art</button>
           </div>
         </div>
       </section>
@@ -85,252 +85,31 @@
            ==================================================================== -->
       <section class="section" style="padding-top: var(--space-xl); padding-bottom: var(--space-3xl);">
         <div class="container">
-          <div class="gallery-grid" id="gallery-grid-container">
-
-            <!-- ITEM 01: Bespoke Architectural Clocks & Mirrors -->
-            <article class="gallery-item" data-category="decor">
-              <div class="gallery-image-wrap">
-                <svg viewBox="0 0 600 600" width="100%" height="100%" xmlns="http://www.w3.org/2000/svg">
-                  <rect width="600" height="600" fill="#F4EFE6"/>
-                  <!-- Radial Dial & Roman Accents -->
-                  <circle cx="300" cy="300" r="230" fill="none" stroke="#6B1326" stroke-width="4"/>
-                  <circle cx="300" cy="300" r="200" fill="none" stroke="#8E2D40" stroke-width="1.5" stroke-dasharray="8,6"/>
-                  <circle cx="300" cy="300" r="70" fill="none" stroke="#6B1326" stroke-width="3"/>
-                  <!-- Intricate CNC Geometric Spokes -->
-                  <g stroke="#6B1326" stroke-width="2.5" opacity="0.85">
-                    <line x1="300" y1="100" x2="300" y2="230" />
-                    <line x1="300" y1="370" x2="300" y2="500" />
-                    <line x1="100" y1="300" x2="230" y2="300" />
-                    <line x1="370" y1="300" x2="500" y2="300" />
-                    <line x1="158" y1="158" x2="250" y2="250" stroke="#8E2D40"/>
-                    <line x1="442" y1="442" x2="350" y2="350" stroke="#8E2D40"/>
-                    <line x1="442" y1="158" x2="350" y2="250" stroke="#8E2D40"/>
-                    <line x1="158" y1="442" x2="250" y2="350" stroke="#8E2D40"/>
-                  </g>
-                  <!-- Clock Hands -->
-                  <line x1="300" y1="300" x2="300" y2="160" stroke="#6B1326" stroke-width="6" stroke-linecap="round"/>
-                  <line x1="300" y1="300" x2="400" y2="300" stroke="#6B1326" stroke-width="5" stroke-linecap="round"/>
-                  <circle cx="300" cy="300" r="14" fill="#6B1326"/>
-                  <text x="300" y="555" font-family="'Montserrat', sans-serif" font-size="11" letter-spacing="3" fill="#6B1326" text-anchor="middle" font-weight="600">SOLID TEAK & BRASS INLAY</text>
-                </svg>
+          <div class="gallery-grid" id="gallery-grid-container" aria-busy="true">
+            <div class="gallery-skeleton-card" aria-hidden="true">
+              <div class="gallery-skeleton-media"></div>
+              <div class="gallery-skeleton-body">
+                <div class="gallery-skeleton-line gallery-skeleton-line-title"></div>
+                <div class="gallery-skeleton-line"></div>
+                <div class="gallery-skeleton-line gallery-skeleton-line-short"></div>
               </div>
-              <div class="gallery-info">
-                <span class="gallery-tag">Home Decor &bull; Woodworking</span>
-                <h3 class="gallery-title">Geometric Statement Wall Clock</h3>
-                <p class="gallery-caption">Precision CNC pocketing with hand-inlaid polished brass indices and moisture-cured satin lacquer on seasoned teak.</p>
-                <div class="gallery-specs-chip">
-                  <span>Substrate: Teak Hardwood + Brass &bull; Diameter: 32"</span>
-                </div>
+            </div>
+            <div class="gallery-skeleton-card" aria-hidden="true">
+              <div class="gallery-skeleton-media gallery-skeleton-media-tall"></div>
+              <div class="gallery-skeleton-body">
+                <div class="gallery-skeleton-line gallery-skeleton-line-title"></div>
+                <div class="gallery-skeleton-line"></div>
+                <div class="gallery-skeleton-line gallery-skeleton-line-short"></div>
               </div>
-            </article>
-
-            <!-- ITEM 02: Carved Pooja Room Jali Divider -->
-            <article class="gallery-item" data-category="decor">
-              <div class="gallery-image-wrap">
-                <svg viewBox="0 0 600 600" width="100%" height="100%" xmlns="http://www.w3.org/2000/svg">
-                  <rect width="600" height="600" fill="#EFECE6"/>
-                  <g stroke="#C5BEB2" stroke-width="1.5" opacity="0.6">
-                    <line x1="100" y1="0" x2="100" y2="600" />
-                    <line x1="200" y1="0" x2="200" y2="600" />
-                    <line x1="300" y1="0" x2="300" y2="600" />
-                    <line x1="400" y1="0" x2="400" y2="600" />
-                    <line x1="500" y1="0" x2="500" y2="600" />
-                  </g>
-                  <g stroke="#6B1326" stroke-width="3" fill="none" opacity="0.85">
-                    <circle cx="300" cy="300" r="180" stroke="#8E2D40" stroke-width="2.5"/>
-                    <path d="M300 120 C340 200 340 400 300 480 C260 400 260 200 300 120 Z" />
-                    <path d="M120 300 C200 260 400 260 480 300 C400 340 200 340 120 300 Z" />
-                    <circle cx="300" cy="300" r="30" fill="#6B1326"/>
-                  </g>
-                  <text x="300" y="555" font-family="'Montserrat', sans-serif" font-size="11" letter-spacing="3" fill="#6B1326" text-anchor="middle" font-weight="600">ARCHITECTURAL HDHMR JALI</text>
-                </svg>
+            </div>
+            <div class="gallery-skeleton-card" aria-hidden="true">
+              <div class="gallery-skeleton-media"></div>
+              <div class="gallery-skeleton-body">
+                <div class="gallery-skeleton-line gallery-skeleton-line-title"></div>
+                <div class="gallery-skeleton-line"></div>
+                <div class="gallery-skeleton-line gallery-skeleton-line-short"></div>
               </div>
-              <div class="gallery-info">
-                <span class="gallery-tag">Home Decor &bull; CNC Partition</span>
-                <h3 class="gallery-title">Pooja Room Mandir Screen</h3>
-                <p class="gallery-caption">Zero-burr cut-through fretwork with radiant floral geometry, factory pre-primed in PU matte white.</p>
-                <div class="gallery-specs-chip">
-                  <span>Substrate: 25mm Calibrated HDHMR &bull; Height: 8 ft</span>
-                </div>
-              </div>
-            </article>
-
-            <!-- ITEM 03: Carved Main Entrance Door Panel -->
-            <article class="gallery-item" data-category="furniture">
-              <div class="gallery-image-wrap">
-                <svg viewBox="0 0 600 600" width="100%" height="100%" xmlns="http://www.w3.org/2000/svg">
-                  <rect width="600" height="600" fill="#24070D"/>
-                  <rect x="60" y="50" width="480" height="500" rx="4" fill="none" stroke="#8E2D40" stroke-width="3"/>
-                  <!-- Deep Relief Grooves -->
-                  <g stroke="#DFCDD1" stroke-width="2" fill="none" opacity="0.85">
-                    <path d="M100 140 Q 300 90, 500 140" />
-                    <path d="M100 210 Q 300 160, 500 210" stroke="#8E2D40" stroke-width="3" />
-                    <path d="M100 280 Q 300 230, 500 280" />
-                    <path d="M100 350 Q 300 300, 500 350" stroke="#8E2D40" stroke-width="3" />
-                    <path d="M100 420 Q 300 370, 500 420" />
-                  </g>
-                  <circle cx="470" cy="300" r="18" fill="#DFCDD1"/>
-                  <text x="300" y="520" font-family="'Montserrat', sans-serif" font-size="11" letter-spacing="4" fill="#F6EBED" text-anchor="middle" font-weight="600">3D RELIEF DOOR SHUTTER</text>
-                </svg>
-              </div>
-              <div class="gallery-info">
-                <span class="gallery-tag">Furniture &bull; 3D Relief Routing</span>
-                <h3 class="gallery-title">Fluted Wave Entrance Door Shutter</h3>
-                <p class="gallery-caption">Carved with multi-axis ball-nose router tooling directly into solid composite substrate for deep shadow drama.</p>
-                <div class="gallery-specs-chip">
-                  <span>Substrate: Marine Grade Plywood &bull; Relief: 28mm</span>
-                </div>
-              </div>
-            </article>
-
-            <!-- ITEM 04: Parametric Acoustic Waffle Structure -->
-            <article class="gallery-item" data-category="furniture">
-              <div class="gallery-image-wrap">
-                <svg viewBox="0 0 600 600" width="100%" height="100%" xmlns="http://www.w3.org/2000/svg">
-                  <rect width="600" height="600" fill="#EAE6DE"/>
-                  <g stroke="#6B1326" stroke-width="2.5" fill="none" opacity="0.85">
-                    <path d="M 80 180 Q 230 70, 380 180 T 520 180" />
-                    <path d="M 80 230 Q 230 120, 380 230 T 520 230" stroke="#8E2D40" stroke-width="3" />
-                    <path d="M 80 280 Q 230 170, 380 280 T 520 280" />
-                    <path d="M 80 330 Q 230 220, 380 330 T 520 330" stroke="#8E2D40" stroke-width="3" />
-                    <path d="M 80 380 Q 230 270, 380 380 T 520 380" />
-                  </g>
-                  <circle cx="230" cy="150" r="7" fill="#6B1326"/>
-                  <circle cx="450" cy="290" r="7" fill="#6B1326"/>
-                  <text x="300" y="555" font-family="'Montserrat', sans-serif" font-size="11" letter-spacing="3" fill="#6B1326" text-anchor="middle" font-weight="600">PARAMETRIC BALTIC BIRCH RIBS</text>
-                </svg>
-              </div>
-              <div class="gallery-info">
-                <span class="gallery-tag">Woodworking &bull; Computational Design</span>
-                <h3 class="gallery-title">Parametric Wave Baffle System</h3>
-                <p class="gallery-caption">Dozens of individually contoured Baltic Birch plywood fins interlocking with zero fasteners for sound deflection.</p>
-                <div class="gallery-specs-chip">
-                  <span>Substrate: 18mm Birch Plywood &bull; Rib Count: 48</span>
-                </div>
-              </div>
-            </article>
-
-            <!-- ITEM 05: 3D Corporate Reception Logo & Signage -->
-            <article class="gallery-item" data-category="retail">
-              <div class="gallery-image-wrap">
-                <svg viewBox="0 0 600 600" width="100%" height="100%" xmlns="http://www.w3.org/2000/svg">
-                  <rect width="600" height="600" fill="#1C050B"/>
-                  <rect x="40" y="40" width="520" height="520" rx="8" fill="none" stroke="#8E2D40" stroke-width="2" stroke-dasharray="6,4"/>
-                  <!-- V-Carved Crest -->
-                  <polygon points="300,140 420,220 380,380 220,380 180,220" stroke="#DFCDD1" stroke-width="3" fill="none"/>
-                  <text x="300" y="300" font-family="'Playfair Display', serif" font-size="48" font-weight="800" fill="#F6EBED" text-anchor="middle">TRI</text>
-                  <text x="300" y="440" font-family="'Montserrat', sans-serif" font-size="12" letter-spacing="6" fill="#DFCDD1" text-anchor="middle" font-weight="600">ARCHITECTURAL SIGNAGE</text>
-                  <text x="300" y="520" font-family="'Montserrat', sans-serif" font-size="10" letter-spacing="3" fill="#8E2D40" text-anchor="middle" font-weight="600">V-CARVED GOLD LEAF FINISH</text>
-                </svg>
-              </div>
-              <div class="gallery-info">
-                <span class="gallery-tag">Retail &bull; Dimensional Branding</span>
-                <h3 class="gallery-title">Chiseled Corporate Reception Wall</h3>
-                <p class="gallery-caption">60-degree V-bit routed lettering with internal bevels, finished in deep burgundy and micro-gilded leaf accents.</p>
-                <div class="gallery-specs-chip">
-                  <span>Substrate: Solid Corian & Acrylic &bull; Width: 10 ft</span>
-                </div>
-              </div>
-            </article>
-
-            <!-- ITEM 06: Commercial Retail Mascot & Exhibit Display -->
-            <article class="gallery-item" data-category="retail">
-              <div class="gallery-image-wrap">
-                <svg viewBox="0 0 600 600" width="100%" height="100%" xmlns="http://www.w3.org/2000/svg">
-                  <rect width="600" height="600" fill="#F8F4F5"/>
-                  <rect x="80" y="100" width="440" height="360" rx="12" fill="none" stroke="#6B1326" stroke-width="3"/>
-                  <path d="M160 220 L 300 140 L 440 220 L 440 380 L 160 380 Z" stroke="#8E2D40" stroke-width="2.5" fill="none"/>
-                  <circle cx="300" cy="270" r="50" fill="#6B1326" opacity="0.85"/>
-                  <circle cx="300" cy="270" r="25" fill="#FFFFFF"/>
-                  <text x="300" y="530" font-family="'Montserrat', sans-serif" font-size="11" letter-spacing="4" fill="#6B1326" text-anchor="middle" font-weight="600">3D PRINTED RETAIL CENTERPIECE</text>
-                </svg>
-              </div>
-              <div class="gallery-info">
-                <span class="gallery-tag">Retail &bull; Experiential Displays</span>
-                <h3 class="gallery-title">Flagship Store Holographic Showcase Pedestal</h3>
-                <p class="gallery-caption">Custom multi-part SLA resin prints reinforced with internal carbon spars for boutique retail display windows.</p>
-                <div class="gallery-specs-chip">
-                  <span>Substrate: Cast Fiber & Tough Resin &bull; Height: 4.5 ft</span>
-                </div>
-              </div>
-            </article>
-
-            <!-- ITEM 07: Sacred Temple Deity Murti -->
-            <article class="gallery-item" data-category="art">
-              <div class="gallery-image-wrap">
-                <svg viewBox="0 0 600 600" width="100%" height="100%" xmlns="http://www.w3.org/2000/svg">
-                  <rect width="600" height="600" fill="#F7F3F4"/>
-                  <circle cx="300" cy="260" r="150" fill="none" stroke="#6B1326" stroke-width="3"/>
-                  <circle cx="300" cy="260" r="110" fill="none" stroke="#8E2D40" stroke-width="2" stroke-dasharray="6,6"/>
-                  <!-- Sacred Form Silhouettes -->
-                  <polygon points="300,160 360,250 300,340 240,250" fill="#6B1326" opacity="0.85"/>
-                  <polygon points="300,210 390,300 300,390 210,300" fill="none" stroke="#8E2D40" stroke-width="2"/>
-                  <rect x="180" y="440" width="240" height="30" rx="4" fill="#6B1326"/>
-                  <text x="300" y="555" font-family="'Montserrat', sans-serif" font-size="11" letter-spacing="3" fill="#6B1326" text-anchor="middle" font-weight="600">MICRO-RESIN SACRED MURTI</text>
-                </svg>
-              </div>
-              <div class="gallery-info">
-                <span class="gallery-tag">Figurines &bull; Spiritual Art</span>
-                <h3 class="gallery-title">Temple Sanctum Radha Krishna Figurine</h3>
-                <p class="gallery-caption">Ultra-high-detail photopolymer resin printing capturing sub-millimeter jewelry filigree, finished in antique bronze patina.</p>
-                <div class="gallery-specs-chip">
-                  <span>Substrate: Monocure Tough Resin &bull; Height: 18 inches</span>
-                </div>
-              </div>
-            </article>
-
-            <!-- ITEM 08: Ancestor Memorial Portrait Bust -->
-            <article class="gallery-item" data-category="art">
-              <div class="gallery-image-wrap">
-                <svg viewBox="0 0 600 600" width="100%" height="100%" xmlns="http://www.w3.org/2000/svg">
-                  <rect width="600" height="600" fill="#E8EDF2"/>
-                  <g stroke="#8E2D40" stroke-width="2" fill="none" opacity="0.85">
-                    <polygon points="300,110 180,210 220,380 380,380 420,210" stroke="#6B1326" stroke-width="3"/>
-                    <line x1="300" y1="110" x2="300" y2="440" stroke="#6B1326" stroke-width="2.5"/>
-                    <line x1="180" y1="210" x2="300" y2="270"/>
-                    <line x1="420" y1="210" x2="300" y2="270"/>
-                  </g>
-                  <circle cx="300" cy="270" r="8" fill="#6B1326"/>
-                  <rect x="200" y="440" width="200" height="35" rx="3" fill="#6B1326"/>
-                  <text x="300" y="555" font-family="'Montserrat', sans-serif" font-size="11" letter-spacing="3" fill="#6B1326" text-anchor="middle" font-weight="600">LIFELIKE MEMORIAL PORTRAIT BUST</text>
-                </svg>
-              </div>
-              <div class="gallery-info">
-                <span class="gallery-tag">Figurines &bull; Digital Sculpting</span>
-                <h3 class="gallery-title">Custom 3D Memorial Portrait Sculpture</h3>
-                <p class="gallery-caption">Reconstructed digitally from standard 2D ancestral photographs and executed in museum-grade durable stone-white resin.</p>
-                <div class="gallery-specs-chip">
-                  <span>Substrate: Engineered Polymer &bull; Scale: 1:1 Mantle</span>
-                </div>
-              </div>
-            </article>
-
-            <!-- ITEM 09: Bas-Relief Narrative Storytelling Wall -->
-            <article class="gallery-item" data-category="decor">
-              <div class="gallery-image-wrap">
-                <svg viewBox="0 0 600 600" width="100%" height="100%" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="3D Bas-Relief Wall Mural">
-                  <rect width="100%" height="100%" fill="#E9E2D8"/>
-                  <!-- Relief terrain contours -->
-                  <path d="M 50,300 Q 150,220 300,260 T 550,240 L 550,550 L 50,550 Z" fill="#DDD4C7"/>
-                  <path d="M 50,350 Q 200,290 350,340 T 550,310 L 550,550 L 50,550 Z" fill="#D2C7B7"/>
-                  <path d="M 50,420 Q 180,380 320,410 T 550,390 L 550,550 L 50,550 Z" fill="#C4B7A5"/>
-                  <path d="M 50,490 Q 220,460 380,480 T 550,470 L 550,550 L 50,550 Z" fill="#B3A38E"/>
-                  <!-- Organic tree relief on hill -->
-                  <circle cx="220" cy="200" r="45" fill="#8F3446" opacity="0.85"/>
-                  <path d="M 215,245 L 225,245 L 222,290 L 217,290 Z" fill="#4A1521"/>
-                  <text x="300" y="560" font-family="'Montserrat', sans-serif" font-size="14" font-weight="700" fill="#22181A" text-anchor="middle" letter-spacing="2">BAS-RELIEF NARRATIVE MURAL</text>
-                </svg>
-              </div>
-              <div class="gallery-info">
-                <span class="gallery-tag">Home Decor &bull; Bas-Relief</span>
-                <h3 class="gallery-title">Narrative Topographic Accent Wall</h3>
-                <p class="gallery-caption">Multi-level 3D topography mural carved from 40mm Pine MDF with stepped z-depth gradients and satin clear-coat protection.</p>
-                <div class="gallery-specs-chip">
-                  <span>Substrate: 40mm Pine MDF &bull; Scale: 8ft x 4ft</span>
-                </div>
-              </div>
-            </article>
-
+            </div>
           </div>
 
           <!-- Bottom CTA Block to Consult Studio -->
@@ -419,72 +198,6 @@
     <!-- Global JavaScript File -->
     <script type="module" src="/supabaseClient.js"></script>
     <script src="/main.js"></script>
-
-    <!-- Gallery Category Filter & URL Parameter Detection -->
-    <script>
-      document.addEventListener('DOMContentLoaded', function () {
-        const urlParams = new URLSearchParams(window.location.search);
-        const requestedCategory = urlParams.get('category') || 'all';
-
-        const titleMap = {
-          'all': 'Bespoke Production Gallery',
-          'decor': 'Custom Home Decor',
-          'furniture': 'Furniture & Woodworking',
-          'retail': 'Retail & Event Displays',
-          'art': 'Figurines & Art Sculptures'
-        };
-
-        const descMap = {
-          'all': 'A curated photographic collection of custom physical commissions fabricated at our Guwahati atelier, featuring precision CNC carving, textured wall relief claddings, and high-detail resin 3D printing.',
-          'decor': 'Bespoke clocks, carved pooja room backdrops, intricate jali partitions, nameplates, and sculptural interior statement pieces tailored to your exact floor plan.',
-          'furniture': 'Continuous wardrobe surface textures, carved main entrance door shutters, fluted cabinet panels, and organic parametric acoustic wave structures.',
-          'retail': '3D corporate reception backdrops, chiseled signage, branded retail pedestals, and experiential commercial event centerpieces.',
-          'art': 'High-precision resin deity murti figurines, lifelike memorial portrait busts, and intricate custom collectibles sculpted in detail by our studio artists.'
-        };
-
-        const pageTitle = document.getElementById('gallery-page-title');
-        const pageDesc = document.getElementById('gallery-page-desc');
-        const filterBtns = document.querySelectorAll('.gallery-tab-btn');
-        const galleryItems = document.querySelectorAll('.gallery-item');
-
-        function applyFilter(category) {
-          if (titleMap[category] && pageTitle) {
-            pageTitle.textContent = titleMap[category];
-          }
-          if (descMap[category] && pageDesc) {
-            pageDesc.textContent = descMap[category];
-          }
-
-          filterBtns.forEach(btn => {
-            if (btn.getAttribute('data-filter') === category) {
-              btn.classList.add('active');
-            } else {
-              btn.classList.remove('active');
-            }
-          });
-
-          galleryItems.forEach(item => {
-            const itemCat = item.getAttribute('data-category');
-            if (category === 'all' || itemCat === category) {
-              item.style.display = 'flex';
-            } else {
-              item.style.display = 'none';
-            }
-          });
-        }
-
-        filterBtns.forEach(btn => {
-          btn.addEventListener('click', function () {
-            const cat = this.getAttribute('data-filter');
-            applyFilter(cat);
-          });
-        });
-
-        if (requestedCategory && requestedCategory !== 'all') {
-          applyFilter(requestedCategory);
-        }
-      });
-    </script>
-    <script type="module" src="gallery-fetch.js"></script>
+    <script src="/animations.js"></script>
   </body>
 </html>
