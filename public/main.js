@@ -457,7 +457,7 @@
   async function insertCustomerInquiry(payload) {
     const cleanPayload = payload || {};
     const baseSource = String(
-      cleanPayload.inquiry_source || cleanPayload.source || (cleanPayload.product_title ? 'Product Quote' : 'Studio Appointment')
+      cleanPayload.inquiry_source || cleanPayload.source || (cleanPayload.product_title ? 'Capability Quote' : 'Order / Inquiry')
     ).trim();
     const productTitle = cleanPayload.product_title ? String(cleanPayload.product_title).trim() : '';
     const serviceType = cleanPayload.service_type ? String(cleanPayload.service_type).trim() : '';
@@ -476,7 +476,7 @@
 
     const isContactSubmission =
       Boolean(cleanPayload.is_contact_form) ||
-      (!productTitle && /appointment|contact|studio/i.test(baseSource));
+      (!productTitle && /order|inquiry|contact|studio/i.test(baseSource));
 
     // Guard against blank / Anonymous rows before hitting the database
     if (isContactSubmission) {
@@ -1202,7 +1202,7 @@
 
           // 2. Insert a fresh row into customer_inquiries (strictly mapped to live schema columns)
           const inquiryPayload = {
-            inquiry_source: 'Product Quote',
+            inquiry_source: quoteForm.getAttribute('data-inquiry-source') || 'Capability Quote',
             client_name: quoteName || email || phone,
             client_email: email,
             client_phone: phone,
@@ -1353,7 +1353,7 @@
 
       const inquiryPayload = {
         is_contact_form: true,
-        inquiry_source: 'Studio Appointment',
+        inquiry_source: contactForm.getAttribute('data-inquiry-source') || 'Order / Inquiry',
         client_name: name,
         client_email: email,
         client_phone: phone,

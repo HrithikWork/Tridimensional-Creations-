@@ -1173,14 +1173,41 @@ async function loadInquiries() {
   }
 }
 
+function formatInquirySourceLabel(rawSource) {
+  const trimmed = String(rawSource || '').trim();
+  const normalized = trimmed.toLowerCase();
+  if (
+    !normalized ||
+    normalized === 'studio appointment' ||
+    normalized === 'studio appointments' ||
+    normalized === 'studio inquiry' ||
+    normalized === 'contact.html' ||
+    normalized === 'contact' ||
+    normalized === 'order / inquiry'
+  ) {
+    return 'Order / Inquiry';
+  }
+  if (
+    normalized === 'product quote' ||
+    normalized === 'product.html' ||
+    normalized === 'quote specification' ||
+    normalized === 'quote specifications' ||
+    normalized === 'capability quote'
+  ) {
+    return 'Capability Quote';
+  }
+  return trimmed;
+}
+
 function filterInquiries(items, query) {
   if (!query) return items;
   return items.filter((item) => {
+    const displaySource = formatInquirySourceLabel(item.inquiry_source);
     return (
       (item.client_name && String(item.client_name).toLowerCase().includes(query)) ||
       (item.client_email && String(item.client_email).toLowerCase().includes(query)) ||
       (item.client_phone && String(item.client_phone).toLowerCase().includes(query)) ||
-      (item.inquiry_source && String(item.inquiry_source).toLowerCase().includes(query)) ||
+      displaySource.toLowerCase().includes(query) ||
       (item.project_notes && String(item.project_notes).toLowerCase().includes(query)) ||
       (item.preferred_date && String(item.preferred_date).toLowerCase().includes(query)) ||
       (item.status && String(item.status).toLowerCase().includes(query))
@@ -1194,7 +1221,7 @@ function renderInquiriesTable(items) {
     tbody.innerHTML = `
       <tr>
         <td colspan="9" style="text-align: center; padding: 2.5rem; color: var(--admin-muted);">
-          No customer inquiries received yet. Submissions from product.html and contact.html will appear here.
+          No customer inquiries received yet. Submissions from capability quote forms and order/inquiry forms will appear here.
         </td>
       </tr>
     `;
@@ -1205,7 +1232,7 @@ function renderInquiriesTable(items) {
     const rowId = row.id !== undefined && row.id !== null ? String(row.id) : '';
     const hasId = Boolean(rowId);
     const createdDisplay = row.created_at ? formatDate(row.created_at) : '—';
-    const inquirySource = String(row.inquiry_source || '').trim() || 'Studio Inquiry';
+    const inquirySource = formatInquirySourceLabel(row.inquiry_source);
     const clientName = String(row.client_name || '').trim() || 'Anonymous';
     const clientEmail = String(row.client_email || '').trim();
     const clientPhone = String(row.client_phone || '').trim();
