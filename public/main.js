@@ -2942,8 +2942,174 @@
     });
   }
 
+  /**
+   * 12. ARCHITECTURAL RADIAL WAVE WATERMARK GENERATOR
+   * Mathematically generates 24 undulating polar-coordinate sinusoidal rays
+   * converging to a 0px pinpoint focal center (no sun disc or semicircle),
+   * alternating between two tonal shades for fluted relief depth.
+   */
+  function buildRadialWaveSvg(config) {
+    const SVG_NS = 'http://www.w3.org/2000/svg';
+    const {
+      width,
+      height,
+      cx,
+      cy,
+      maxRadius,
+      primaryColor,
+      primaryOpacity,
+      secondaryColor,
+      secondaryOpacity,
+      rayCount = 24,
+      waveCycles = 1.85,
+      waveAmplitude = 0.21,
+      steps = 20
+    } = config;
+
+    const sector = (Math.PI * 2) / rayCount;
+    const fmt = (n) => Number(n.toFixed(2));
+
+    function appendSmoothCubicPath(points) {
+      let segment = '';
+      const last = points.length - 1;
+      for (let k = 0; k < last; k += 1) {
+        const p0 = points[Math.max(0, k - 1)];
+        const p1 = points[k];
+        const p2 = points[k + 1];
+        const p3 = points[Math.min(last, k + 2)];
+        const cp1x = p1.x + (p2.x - p0.x) / 6;
+        const cp1y = p1.y + (p2.y - p0.y) / 6;
+        const cp2x = p2.x - (p3.x - p1.x) / 6;
+        const cp2y = p2.y - (p3.y - p1.y) / 6;
+        segment += `C${fmt(cp1x)} ${fmt(cp1y)} ${fmt(cp2x)} ${fmt(cp2y)} ${fmt(p2.x)} ${fmt(p2.y)}`;
+      }
+      return segment;
+    }
+
+    let evenPathD = '';
+    let oddPathD = '';
+
+    for (let i = 0; i < rayCount; i += 1) {
+      const baseAngle = i * sector;
+      const leftPts = [{ x: cx, y: cy }];
+      const rightPts = [{ x: cx, y: cy }];
+
+      for (let s = 1; s <= steps; s += 1) {
+        const t = s / steps;
+        const r = t * maxRadius;
+        const wave = waveAmplitude * Math.sin(Math.PI * 2 * waveCycles * t);
+        const halfAngle = sector * 0.27 * (0.28 + 0.72 * Math.pow(t, 0.75));
+        const thetaL = baseAngle + wave - halfAngle;
+        const thetaR = baseAngle + wave + halfAngle;
+
+        leftPts.push({
+          x: cx + r * Math.cos(thetaL),
+          y: cy + r * Math.sin(thetaL)
+        });
+        rightPts.push({
+          x: cx + r * Math.cos(thetaR),
+          y: cy + r * Math.sin(thetaR)
+        });
+      }
+
+      const rightReversed = rightPts.slice().reverse();
+      const outerRight = rightReversed[0];
+      const rayD =
+        `M${fmt(cx)} ${fmt(cy)}` +
+        appendSmoothCubicPath(leftPts) +
+        `L${fmt(outerRight.x)} ${fmt(outerRight.y)}` +
+        appendSmoothCubicPath(rightReversed) +
+        'Z';
+
+      if (i % 2 === 0) {
+        evenPathD += rayD;
+      } else {
+        oddPathD += rayD;
+      }
+    }
+
+    const svg = document.createElementNS(SVG_NS, 'svg');
+    svg.setAttribute('class', 'radial-wave-watermark');
+    svg.setAttribute('aria-hidden', 'true');
+    svg.setAttribute('focusable', 'false');
+    svg.setAttribute('viewBox', `0 0 ${width} ${height}`);
+    svg.setAttribute('preserveAspectRatio', 'xMidYMid slice');
+
+    const primaryPath = document.createElementNS(SVG_NS, 'path');
+    primaryPath.setAttribute('d', evenPathD);
+    primaryPath.setAttribute('fill', primaryColor);
+    primaryPath.setAttribute('fill-opacity', String(primaryOpacity));
+
+    const secondaryPath = document.createElementNS(SVG_NS, 'path');
+    secondaryPath.setAttribute('d', oddPathD);
+    secondaryPath.setAttribute('fill', secondaryColor);
+    secondaryPath.setAttribute('fill-opacity', String(secondaryOpacity));
+
+    svg.appendChild(primaryPath);
+    svg.appendChild(secondaryPath);
+    return svg;
+  }
+
+  function initRadialWaveWatermarks() {
+    const zones = [
+      {
+        selector: '.manifesto-quote-banner',
+        config: {
+          width: 1200,
+          height: 600,
+          cx: 600,
+          cy: 510,
+          maxRadius: 1120,
+          primaryColor: '#FAF7F2',
+          primaryOpacity: 0.07,
+          secondaryColor: '#E6D5C3',
+          secondaryOpacity: 0.055
+        }
+      },
+      {
+        selector: '.split-funnel .funnel-column',
+        config: {
+          width: 800,
+          height: 600,
+          cx: 704,
+          cy: 540,
+          maxRadius: 1080,
+          primaryColor: '#6B1D2F',
+          primaryOpacity: 0.05,
+          secondaryColor: '#8C3244',
+          secondaryOpacity: 0.035
+        }
+      },
+      {
+        selector: '.site-footer',
+        config: {
+          width: 1440,
+          height: 600,
+          cx: 720,
+          cy: 600,
+          maxRadius: 1180,
+          primaryColor: '#FAF7F2',
+          primaryOpacity: 0.06,
+          secondaryColor: '#E6D5C3',
+          secondaryOpacity: 0.045
+        }
+      }
+    ];
+
+    zones.forEach(({ selector, config }) => {
+      const targets = document.querySelectorAll(selector);
+      if (!targets.length) return;
+      const templateSvg = buildRadialWaveSvg(config);
+      targets.forEach((target) => {
+        if (target.querySelector(':scope > .radial-wave-watermark')) return;
+        target.insertBefore(templateSvg.cloneNode(true), target.firstChild);
+      });
+    });
+  }
+
   // Self-Initialization on DOMContentLoaded
   document.addEventListener('DOMContentLoaded', () => {
+    initRadialWaveWatermarks();
     initSmoothScrolling();
     initStickyHeader();
     initMobileNav();
