@@ -1109,7 +1109,7 @@
       const specsElem = document.getElementById('product-specs-content');
       if (specsElem && product.tech_specs) {
         const thickness = product.tech_specs.thickness || 'Custom / Per site schedule';
-        const materials = product.tech_specs.materials || 'HDHMR, WPC, Wood, Acrylic, Resin';
+        const materials = product.tech_specs.materials || 'All types of solid wood and engineered wood boards (HDHMR, MDF, plywood, WPC), PVC boards, acrylic, Corian, ACP, thermocol/high-density foam, and Resin';
         const finishes = product.tech_specs.finishes || 'Raw CNC cut, Sanded primer, or Factory PU spray';
 
         specsElem.innerHTML = `
@@ -1803,8 +1803,8 @@
       category: 'Home Decor',
       sub_gallery: 'decor',
       title: 'Geometric Statement Wall Clock',
-      caption: 'Precision CNC pocketing with hand-inlaid polished brass indices and moisture-cured satin lacquer on seasoned teak.',
-      specs_chip: 'Substrate: Teak Hardwood + Brass • Diameter: 32"',
+      caption: 'Precision CNC pocketing with contrasting acrylic inlay markers and moisture-cured satin lacquer on solid wood.',
+      specs_chip: 'Substrate: Solid Wood + Acrylic Inlay • Diameter: 32"',
       image_url: 'https://images.unsplash.com/photo-1563861826100-9cb868fdbe1c?auto=format&fit=crop&w=800&q=80'
     },
     {
@@ -1821,17 +1821,17 @@
       category: 'Furniture & Woodworking',
       sub_gallery: 'furniture',
       title: 'Parametric Acoustic Fluted Console Table',
-      caption: 'Computational wave contouring machined from dense Baltic Birch ply layers with integrated concealed cable runs.',
-      specs_chip: 'Baltic Birch Plywood • Clear Matte Polyurethane',
+      caption: 'Sculpted wave contouring machined from engineered plywood layers with integrated concealed cable runs.',
+      specs_chip: 'Engineered Plywood • Clear Matte Polyurethane',
       image_url: 'https://images.unsplash.com/photo-1538688525198-9b88f6f53126?auto=format&fit=crop&w=800&q=80'
     },
     {
       id: 'fb-4',
       category: 'Furniture & Woodworking',
       sub_gallery: 'furniture',
-      title: 'Carved Solid Teak Main Entrance Shutter',
+      title: 'Carved Solid Wood Main Entrance Shutter',
       caption: '3D high-relief door panel sculpted with traditional ethnic iconography and moisture-resistant exterior coating.',
-      specs_chip: 'Seasoned CP Teak • Thickness: 45mm',
+      specs_chip: 'Solid Wood • Thickness: 45mm',
       image_url: 'https://images.unsplash.com/photo-1513519245088-0e12902e5a38?auto=format&fit=crop&w=800&q=80'
     },
     {
@@ -1839,8 +1839,8 @@
       category: 'Retail & Event Displays',
       sub_gallery: 'retail',
       title: 'Precision 3D Backlit Corporate Reception Logo',
-      caption: 'Multi-tiered dimensional sign with chamfered aluminum composite edges and diffused 3000K LED halo lighting.',
-      specs_chip: 'Acrylic + Brushed Brass Finish',
+      caption: 'Multi-tiered dimensional sign machined from ACP and acrylic with diffused 3000K LED halo lighting.',
+      specs_chip: 'Acrylic + ACP • Backlit Signage',
       image_url: 'https://images.unsplash.com/photo-1497366216548-37526070297c?auto=format&fit=crop&w=800&q=80'
     },
     {

@@ -18,7 +18,7 @@
     ],
     "tech_specs": {
       "thickness": "6mm to 75mm+",
-      "materials": "HDHMR, WPC, MDF, Plywood, Acrylic, Corian",
+      "materials": "All types of solid wood and engineered wood boards (hardwoods, softwoods, HDHMR, MDF, plywood, WPC), PVC boards, acrylic, Corian, ACP, and other non-metal sheet materials",
       "finishes": "Raw machine-cut, PU white sealer/primer-coated, or premium factory Duco finish"
     },
     "customization": "Made to your exact wall or frame measurements. Share a reference photo, rough sketch, or design drawing to begin.",
@@ -43,7 +43,7 @@
     ],
     "tech_specs": {
       "thickness": "6mm to 35mm",
-      "materials": "MDF, HDHMR, Hardwoods, Corian, Acrylic",
+      "materials": "All types of solid wood and engineered wood boards (hardwoods, softwoods, HDHMR, MDF, plywood, WPC), PVC boards, acrylic, Corian, ACP, and other non-metal sheet materials",
       "finishes": "Raw machine-cut, PU white sealer, Duco finish, or clear-coated natural wood"
     },
     "customization": "Made to your exact wall or frame measurements. Share a reference photo, rough sketch, or design drawing to begin.",
@@ -53,11 +53,11 @@
     "id": "precision-profile-cutting-inlays",
     "category": "2D CNC Router Works",
     "title": "Precision Profile Cutting & Architectural Inlays",
-    "description": "Profile cutting involves machining exact 2D perimeter shapes and structural components, while inlaying creates shallow, precise pockets to seamlessly embed contrasting materials (like acrylic or metal) flush into the primary board.",
+    "description": "Profile cutting involves machining exact 2D perimeter shapes and structural components across all types of solid wood, engineered wood boards, and non-metal sheet materials, while inlaying creates shallow, precise pockets to seamlessly embed contrasting non-metal materials (such as acrylic, Corian, contrasting solid wood, or PVC) flush into the primary board.",
     "design_scope": [
       "Bespoke furniture components and contoured table tops",
       "Interlocking modular wall panels",
-      "Flush-mounted logo inlays (e.g., Acrylic embedded into Wood/HDHMR)",
+      "Flush-mounted contrasting inlays (such as acrylic, Corian, or wood embedded into solid wood, HDHMR, WPC, or plywood)",
       "Custom archways, door frames, and architectural trim"
     ],
     "where_to_use": [
@@ -68,7 +68,7 @@
     ],
     "tech_specs": {
       "thickness": "12mm to 40mm+ (depending on structural load requirements)",
-      "materials": "HDHMR, WPC, Plywood, MDF, Acrylic, Corian",
+      "materials": "All types of solid wood and engineered wood boards (hardwoods, softwoods, HDHMR, MDF, plywood, WPC), PVC boards, acrylic, Corian, ACP, thermocol/high-density foam, and other non-metal sheet materials",
       "finishes": "Raw machine-cut, PU white primer-coated, or factory Duco finish"
     },
     "customization": "Made to your exact wall or frame measurements. Share a reference photo, rough sketch, or design drawing to begin.",
@@ -92,7 +92,7 @@
     ],
     "tech_specs": {
       "thickness": "18mm to 50mm+ (Relief depth up to 40mm)",
-      "materials": "HDHMR, Teak, Mahogany, Solid Wood, WPC",
+      "materials": "All types of solid wood and engineered wood boards (hardwoods, softwoods, HDHMR, MDF, plywood, WPC), PVC boards, Corian, thermocol/high-density foam, and other non-metal sculpting materials",
       "finishes": "Raw machine-cut, PU white primer-coated, or clear-coated natural wood"
     },
     "customization": "Cut to fit your exact wall measurements. Upload reference photos, room sketches, or wall drawings to develop the artwork.",
@@ -117,7 +117,7 @@
     ],
     "tech_specs": {
       "thickness": "12mm to 25mm per rib",
-      "materials": "Birch Plywood, MDF, HDHMR",
+      "materials": "All types of solid wood and engineered wood boards (plywood, HDHMR, MDF, WPC, hardwoods, softwoods), PVC boards, acrylic, Corian, ACP, and thermocol/high-density foam",
       "finishes": "Raw sanded, PU white primer-coated, or polished natural wood grain"
     },
     "customization": "Scalable to massive architectural spaces. Provide your basic wall dimensions and a reference image to begin parametric modeling.",
@@ -142,7 +142,7 @@
     ],
     "tech_specs": {
       "thickness": "12mm to 25mm",
-      "materials": "Moisture-resistant HDHMR, MDF, WPC",
+      "materials": "All types of solid wood and engineered wood boards (HDHMR, MDF, plywood, WPC, hardwoods, softwoods), PVC boards, Corian, ACP, and thermocol/high-density foam",
       "finishes": "Raw CNC sanded, Primer-coated for site painters, or Factory PU spray"
     },
     "customization": "Designed as modular panels with accurate joints and continuous pattern matching for seamless installation across entire walls.",

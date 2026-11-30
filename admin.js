@@ -1762,7 +1762,7 @@ function renderCatalogTable(items) {
   const cacheBust = Date.now();
   tbody.innerHTML = items.map((item) => {
     const imgUrl = item.image_url || item.image_placeholder || '/Images/cnc-leaf-petals-door-grill.svg';
-    const materials = item.tech_specs?.materials || 'HDHMR, Hardwood, Acrylic';
+    const materials = item.tech_specs?.materials || 'Solid Wood, HDHMR, WPC, Plywood, PVC, Acrylic, Corian';
 
     return `
       <tr>
