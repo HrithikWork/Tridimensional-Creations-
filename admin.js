@@ -1873,6 +1873,69 @@ function initCatalogForm() {
     { readyStatusText: 'Ready to upload to catalog-images' }
   );
 
+  async function saveCapabilityRecord(payload, capabilityId = '') {
+    const { id: _ignoredId, ...updateFields } = payload;
+
+    // 1. Editing an existing capability: run explicit .update(...).eq('id', capabilityId)
+    if (capabilityId) {
+      const { data: updatedRows, error: updateError } = await supabase
+        .from('catalog_capabilities')
+        .update(updateFields)
+        .eq('id', capabilityId)
+        .select('id');
+
+      if (updateError && updateError.code !== '22P02') {
+        throw updateError;
+      }
+
+      if (Array.isArray(updatedRows) && updatedRows.length > 0) {
+        return { mode: 'update', row: updatedRows[0] };
+      }
+
+      // If no row matched by id (for example, edited from products.json fallback or slug lookup), check by slug
+      const lookupSlugs = Array.from(new Set([capabilityId, payload.slug].filter(Boolean)));
+      for (const lookupSlug of lookupSlugs) {
+        const { data: existingBySlug, error: lookupError } = await supabase
+          .from('catalog_capabilities')
+          .select('id')
+          .eq('slug', lookupSlug)
+          .limit(1);
+
+        if (lookupError) throw lookupError;
+
+        if (Array.isArray(existingBySlug) && existingBySlug.length > 0) {
+          const matchedId = existingBySlug[0].id;
+          const { error: slugUpdateError } = await supabase
+            .from('catalog_capabilities')
+            .update(updateFields)
+            .eq('id', matchedId);
+          if (slugUpdateError) throw slugUpdateError;
+          return { mode: 'update', row: existingBySlug[0] };
+        }
+      }
+    }
+
+    // 2. Creating a new capability (or first DB save of a fallback record): run explicit .insert(...)
+    let insertRes = await supabase
+      .from('catalog_capabilities')
+      .insert([payload])
+      .select('id');
+
+    // Handle tables where id is a server-generated UUID rather than text slug
+    if (insertRes.error && insertRes.error.code === '22P02') {
+      insertRes = await supabase
+        .from('catalog_capabilities')
+        .insert([updateFields])
+        .select('id');
+    }
+
+    if (insertRes.error) {
+      throw insertRes.error;
+    }
+
+    return { mode: 'insert', row: insertRes.data?.[0] || null };
+  }
+
   cancelBtn.addEventListener('click', () => {
     form.reset();
     document.getElementById('catalog-edit-id').value = '';
@@ -1907,14 +1970,16 @@ function initCatalogForm() {
           image_url: item.image_placeholder
         };
 
-        const { error } = await supabase
-          .from('catalog_capabilities')
-          .upsert([payload], { onConflict: 'slug' });
-        if (!error) successCount++;
+        try {
+          await saveCapabilityRecord(payload, item.id);
+          successCount++;
+        } catch (seedItemErr) {
+          console.warn(`Could not seed capability "${item.id}":`, seedItemErr.message);
+        }
       }
 
       showToast(`Successfully seeded ${successCount} products into catalog_capabilities!`);
-      loadCatalog();
+      await loadCatalog();
     } catch (err) {
       showToast('Error seeding catalog: ' + err.message, true);
     } finally {
@@ -1942,7 +2007,8 @@ function initCatalogForm() {
     submitBtn.textContent = 'Saving to catalog-images bucket...';
 
     try {
-      const existing = editId ? state.catalog.find((c) => (c.slug || c.id) === editId) : null;
+      const existing = editId ? state.catalog.find((c) => (c.slug || c.id) === editId || String(c.id) === editId) : null;
+      const capabilityId = existing?.id || editId || '';
       const previousImageUrl = existing?.image_url || null;
       let imageUrl = null;
       const file = state.uploadedFiles.catalog;
@@ -1962,7 +2028,7 @@ function initCatalogForm() {
       }
 
       const payload = {
-        id: slug,
+        id: capabilityId || slug,
         slug,
         category,
         title,
@@ -1974,27 +2040,13 @@ function initCatalogForm() {
         image_url: imageUrl
       };
 
-      const { error } = await supabase
-        .from('catalog_capabilities')
-        .upsert([payload], { onConflict: 'slug' });
-
-      if (error) throw error;
-
-      if (editId && editId !== slug) {
-        const { error: removeOldRowErr } = await supabase
-          .from('catalog_capabilities')
-          .delete()
-          .eq('slug', editId);
-        if (removeOldRowErr) {
-          console.warn('Could not remove previous catalog slug row:', removeOldRowErr.message);
-        }
-      }
+      await saveCapabilityRecord(payload, capabilityId);
 
       if (previousImageUrl && previousImageUrl !== imageUrl) {
         await removeStorageObjectByUrl(previousImageUrl, BUCKETS.CATALOG_IMAGES);
       }
 
-      showToast('Catalog capability saved successfully.');
+      showToast(capabilityId ? 'Capability specs updated successfully.' : 'Catalog capability saved successfully.');
       cancelBtn.click();
       await loadCatalog();
     } catch (err) {
