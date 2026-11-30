@@ -2459,20 +2459,41 @@ function syncStaticSlotPreviews(items) {
 }
 
 function initStaticPreviewSlotHandlers() {
+  function setSlotStatus(section, message, type = 'info') {
+    const statusEl = document.getElementById(`slot-status-${section}`);
+    if (!statusEl) return;
+
+    if (!message) {
+      statusEl.textContent = '';
+      statusEl.style.display = 'none';
+      statusEl.removeAttribute('role');
+      return;
+    }
+
+    statusEl.textContent = message;
+    statusEl.style.display = 'block';
+    statusEl.style.fontWeight = type === 'info' ? '500' : '600';
+    statusEl.setAttribute('role', type === 'error' ? 'alert' : 'status');
+
+    if (type === 'error') {
+      statusEl.style.color = '#900C22';
+    } else if (type === 'success') {
+      statusEl.style.color = '#1E6B37';
+    } else {
+      statusEl.style.color = 'var(--admin-muted)';
+    }
+  }
+
   function restoreSavedSlotPreview(section, page) {
     const previewImg = document.getElementById(`slot-preview-${section}`);
     const emptyLabel = document.getElementById(`slot-empty-${section}`);
-    const statusEl = document.getElementById(`slot-status-${section}`);
     const cropBtn = document.querySelector(`.slot-crop-btn[data-slot-section="${section}"]`);
 
     delete state.slotFiles[section];
     delete state.slotSourceFiles[section];
     revokeTrackedPreviewUrl(`slot-${section}`);
 
-    if (statusEl) {
-      statusEl.textContent = '';
-      statusEl.style.display = 'none';
-    }
+    setSlotStatus(section, '');
     if (cropBtn) cropBtn.style.display = 'none';
 
     const savedMatch = (state.assets || []).find(
@@ -2494,7 +2515,6 @@ function initStaticPreviewSlotHandlers() {
   function applyStagedSlotFile(section, finalFile, rawSourceFile, meta = {}) {
     const previewImg = document.getElementById(`slot-preview-${section}`);
     const emptyLabel = document.getElementById(`slot-empty-${section}`);
-    const statusEl = document.getElementById(`slot-status-${section}`);
     const cropBtn = document.querySelector(`.slot-crop-btn[data-slot-section="${section}"]`);
 
     state.slotFiles[section] = finalFile;
@@ -2507,18 +2527,15 @@ function initStaticPreviewSlotHandlers() {
     }
     if (emptyLabel) emptyLabel.style.display = 'none';
 
-    if (statusEl) {
-      if (meta.action === 'crop' && meta.width && meta.height) {
-        statusEl.textContent = `Cropped ${meta.width}x${meta.height} (${meta.ratioLabel}) ready to save`;
-      } else if (meta.action === 'fit-full') {
-        statusEl.textContent = isSvgImageFile(finalFile)
-          ? 'Vector SVG ready to save'
-          : 'Full image (Fit Frame) ready to save';
-      } else {
-        statusEl.textContent = 'Image ready to save';
-      }
-      statusEl.style.display = 'block';
+    let readyMsg = 'Image ready to save';
+    if (meta.action === 'crop' && meta.width && meta.height) {
+      readyMsg = `Cropped ${meta.width}x${meta.height} (${meta.ratioLabel}) ready to save`;
+    } else if (meta.action === 'fit-full') {
+      readyMsg = isSvgImageFile(finalFile)
+        ? 'Vector SVG ready to save'
+        : 'Full image (Fit Frame) ready to save';
     }
+    setSlotStatus(section, readyMsg, 'info');
 
     if (cropBtn) {
       cropBtn.style.display = isSvgImageFile(rawSourceFile) ? 'none' : 'inline-flex';
@@ -2527,7 +2544,9 @@ function initStaticPreviewSlotHandlers() {
 
   async function runSlotCropper(section, page, rawFile, input, isReAdjust = false) {
     if (!isValidImageFile(rawFile)) {
-      showToast('Please select a valid image file (JPG, PNG, WEBP, GIF, or SVG).', true);
+      const msg = 'Please select a valid image file (JPG, PNG, WEBP, GIF, or SVG).';
+      setSlotStatus(section, msg, 'error');
+      showToast(msg, true);
       if (input) input.value = '';
       return;
     }
@@ -2544,6 +2563,108 @@ function initStaticPreviewSlotHandlers() {
       if (input) input.value = '';
       restoreSavedSlotPreview(section, page);
     }
+  }
+
+  async function upsertSlotPageAsset(page, section, title, imageUrl) {
+    let lookupRes = await supabase
+      .from('page_assets')
+      .select('id, image_url')
+      .eq('page_name', page)
+      .eq('section_name', section)
+      .order('updated_at', { ascending: false });
+
+    if (lookupRes.error && lookupRes.error.code === '42703') {
+      lookupRes = await supabase
+        .from('page_assets')
+        .select('id, image_url')
+        .eq('page_name', page)
+        .eq('section_name', section);
+    }
+
+    if (lookupRes.error) {
+      throw lookupRes.error;
+    }
+
+    const existingRows = lookupRes.data || [];
+    const basePayload = {
+      page_name: page,
+      section_name: section,
+      title,
+      image_url: imageUrl
+    };
+    const payloadWithTimestamp = {
+      ...basePayload,
+      updated_at: new Date().toISOString()
+    };
+
+    if (existingRows.length > 0) {
+      const primaryRow = existingRows[0];
+      let updateRes = await supabase
+        .from('page_assets')
+        .update(payloadWithTimestamp)
+        .eq('id', primaryRow.id)
+        .select('id, image_url');
+
+      if (updateRes.error && updateRes.error.code === '42703') {
+        updateRes = await supabase
+          .from('page_assets')
+          .update(basePayload)
+          .eq('id', primaryRow.id)
+          .select('id, image_url');
+      }
+
+      if (updateRes.error) {
+        throw updateRes.error;
+      }
+
+      if (!Array.isArray(updateRes.data) || updateRes.data.length === 0) {
+        throw new Error(
+          'Database update on page_assets affected 0 rows. Sign in with your Supabase Admin account or check page_assets RLS update policies.'
+        );
+      }
+
+      // Remove stale duplicate rows for this exact slot so page_assets stays clean
+      const duplicateRows = existingRows.slice(1);
+      for (const dup of duplicateRows) {
+        await supabase.from('page_assets').delete().eq('id', dup.id);
+      }
+
+      // Clean up replaced storage files for this slot
+      const staleUrls = new Set(
+        existingRows
+          .map((row) => row.image_url)
+          .filter((url) => url && url !== imageUrl)
+      );
+      for (const oldUrl of staleUrls) {
+        await removeStorageObjectByUrl(oldUrl, BUCKETS.SITE_ASSETS);
+      }
+
+      return updateRes.data[0];
+    }
+
+    let insertRes = await supabase
+      .from('page_assets')
+      .insert([payloadWithTimestamp])
+      .select('id, image_url');
+
+    if (insertRes.error && insertRes.error.code === '42703') {
+      insertRes = await supabase
+        .from('page_assets')
+        .insert([basePayload])
+        .select('id, image_url');
+    }
+
+    if (insertRes.error) {
+      throw insertRes.error;
+    }
+
+    if (!Array.isArray(insertRes.data) || insertRes.data.length === 0) {
+      throw new Error(
+        'Database insert on page_assets returned no saved row. Sign in with your Supabase Admin account or check page_assets RLS insert policies.'
+      );
+    }
+
+    return insertRes.data[0];
   }
 
   const slotInputs = document.querySelectorAll('#static-asset-slots-grid .slot-file-input');
@@ -2579,7 +2700,9 @@ function initStaticPreviewSlotHandlers() {
       const input = document.getElementById(`slot-file-${section}`);
       const rawFile = state.slotSourceFiles[section] || state.slotFiles[section];
       if (!rawFile) {
-        showToast('Please select an image file for this slot first.', true);
+        const msg = 'Please select an image file for this slot first.';
+        setSlotStatus(section, msg, 'error');
+        showToast(msg, true);
         return;
       }
       runSlotCropper(section, page, rawFile, input, true);
@@ -2596,12 +2719,16 @@ function initStaticPreviewSlotHandlers() {
       const file = state.slotFiles[section] || (fileInput?.files && fileInput.files[0]);
 
       if (!file) {
-        showToast('Please select an image file for this preview card first.', true);
+        const msg = 'Please select an image file for this preview card first.';
+        setSlotStatus(section, msg, 'error');
+        showToast(msg, true);
         return;
       }
 
       if (!isValidImageFile(file)) {
-        showToast('Please select a valid image file (JPG, PNG, WEBP, GIF, or SVG).', true);
+        const msg = 'Please select a valid image file (JPG, PNG, WEBP, GIF, or SVG).';
+        setSlotStatus(section, msg, 'error');
+        showToast(msg, true);
         if (fileInput) fileInput.value = '';
         return;
       }
@@ -2609,74 +2736,31 @@ function initStaticPreviewSlotHandlers() {
       const originalText = btn.textContent;
       btn.disabled = true;
       btn.textContent = 'Uploading to site-assets...';
+      setSlotStatus(section, 'Uploading image to site-assets...', 'info');
 
+      let step = 'storage';
       try {
         const uploadRes = await uploadFileToBucket(BUCKETS.SITE_ASSETS, file);
         if (!uploadRes?.success || !uploadRes.publicUrl) {
-          throw new Error(uploadRes?.error || 'Failed to upload image to site-assets bucket.');
+          throw new Error(uploadRes?.error || 'Upload to site-assets bucket failed.');
         }
         const imageUrl = uploadRes.publicUrl;
 
-        let lookupRes = await supabase
-          .from('page_assets')
-          .select('id, image_url')
-          .eq('page_name', page)
-          .eq('section_name', section)
-          .order('updated_at', { ascending: false })
-          .limit(1);
+        step = 'database';
+        btn.textContent = 'Saving to page_assets...';
+        setSlotStatus(section, 'Saving image URL to page_assets...', 'info');
 
-        if (lookupRes.error && lookupRes.error.code === '42703') {
-          lookupRes = await supabase
-            .from('page_assets')
-            .select('id, image_url')
-            .eq('page_name', page)
-            .eq('section_name', section)
-            .limit(1);
-        }
-
-        if (lookupRes.error) throw lookupRes.error;
-
-        const existingRows = lookupRes.data || [];
-        const previousImageUrl = existingRows?.[0]?.image_url || null;
-        const payload = {
-          page_name: page,
-          section_name: section,
-          title,
-          image_url: imageUrl,
-          updated_at: new Date().toISOString()
-        };
-
-        if (existingRows.length > 0) {
-          const { error: updateError } = await supabase
-            .from('page_assets')
-            .update(payload)
-            .eq('id', existingRows[0].id);
-          if (updateError) throw updateError;
-
-          if (previousImageUrl && previousImageUrl !== imageUrl) {
-            await removeStorageObjectByUrl(previousImageUrl, BUCKETS.SITE_ASSETS);
-          }
-        } else {
-          const { error: insertError } = await supabase
-            .from('page_assets')
-            .insert([payload]);
-          if (insertError) throw insertError;
-        }
+        await upsertSlotPageAsset(page, section, title, imageUrl);
 
         if (fileInput) fileInput.value = '';
         delete state.slotFiles[section];
         delete state.slotSourceFiles[section];
         revokeTrackedPreviewUrl(`slot-${section}`);
 
-        const statusEl = document.getElementById(`slot-status-${section}`);
         const cropBtn = document.querySelector(`.slot-crop-btn[data-slot-section="${section}"]`);
-        if (statusEl) {
-          statusEl.textContent = '';
-          statusEl.style.display = 'none';
-        }
         if (cropBtn) cropBtn.style.display = 'none';
 
-        // Immediately reflect fresh public URL in slot preview with cache-busting
+        // Immediately refresh admin thumbnail using the saved public URL with cache-busting
         const previewImg = document.getElementById(`slot-preview-${section}`);
         const emptyLabel = document.getElementById(`slot-empty-${section}`);
         if (previewImg) {
@@ -2685,11 +2769,16 @@ function initStaticPreviewSlotHandlers() {
         }
         if (emptyLabel) emptyLabel.style.display = 'none';
 
-        showToast(`Saved "${title}" image to site-assets & page_assets.`);
+        const successMsg = `Saved "${title}" (${section}) to site-assets & page_assets.`;
+        setSlotStatus(section, 'Saved to site-assets & page_assets.', 'success');
+        showToast(successMsg);
         await loadAssets();
       } catch (err) {
-        console.error(`Error saving preview card (${section}):`, err);
-        showToast('Error saving preview card: ' + formatAssetSaveError(err), true);
+        console.error(`Error saving preview card (${section}) at ${step} step:`, err);
+        const stepLabel = step === 'storage' ? 'Storage upload failed' : 'page_assets save failed';
+        const errMsg = `${stepLabel}: ${formatAssetSaveError(err)}`;
+        setSlotStatus(section, errMsg, 'error');
+        showToast(errMsg, true);
       } finally {
         btn.disabled = false;
         btn.textContent = originalText;
