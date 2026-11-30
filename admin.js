@@ -2459,6 +2459,33 @@ function syncStaticSlotPreviews(items) {
 }
 
 function initStaticPreviewSlotHandlers() {
+  const CATEGORY_GALLERY_MAP = {
+    'home-app-decor': {
+      sub_gallery: 'decor',
+      category: 'Architectural Decor',
+      defaultTitle: 'Custom Home Decor',
+      label: 'Home Decor'
+    },
+    'home-app-furniture': {
+      sub_gallery: 'furniture',
+      category: 'Bespoke Furniture',
+      defaultTitle: 'Furniture & Woodworking',
+      label: 'Furniture'
+    },
+    'home-app-retail': {
+      sub_gallery: 'retail',
+      category: 'Retail & Commercial',
+      defaultTitle: 'Retail & Event Displays',
+      label: 'Retail'
+    },
+    'home-app-art': {
+      sub_gallery: 'art',
+      category: 'Fine Art & Sculptures',
+      defaultTitle: 'Figurines & Art',
+      label: 'Art & Figurines'
+    }
+  };
+
   function setSlotStatus(section, message, type = 'info') {
     const statusEl = document.getElementById(`slot-status-${section}`);
     if (!statusEl) return;
@@ -2473,10 +2500,12 @@ function initStaticPreviewSlotHandlers() {
     statusEl.textContent = message;
     statusEl.style.display = 'block';
     statusEl.style.fontWeight = type === 'info' ? '500' : '600';
-    statusEl.setAttribute('role', type === 'error' ? 'alert' : 'status');
+    statusEl.setAttribute('role', type === 'error' || type === 'warning' ? 'alert' : 'status');
 
     if (type === 'error') {
       statusEl.style.color = '#900C22';
+    } else if (type === 'warning') {
+      statusEl.style.color = '#9A4B00';
     } else if (type === 'success') {
       statusEl.style.color = '#1E6B37';
     } else {
@@ -2565,6 +2594,80 @@ function initStaticPreviewSlotHandlers() {
     }
   }
 
+  async function isImageReferencedInGallery(imageUrl) {
+    if (!imageUrl) return false;
+    try {
+      const { data, error } = await supabase
+        .from('portfolio_galleries')
+        .select('id')
+        .eq('image_url', imageUrl)
+        .limit(1);
+      if (error) return true;
+      return Array.isArray(data) && data.length > 0;
+    } catch {
+      return true;
+    }
+  }
+
+  async function syncCategorySlotToGallery(section, cardTitle, imageUrl) {
+    const target = CATEGORY_GALLERY_MAP[section];
+    if (!target) {
+      return { skipped: true };
+    }
+
+    try {
+      const { data: existingRows, error: checkError } = await supabase
+        .from('portfolio_galleries')
+        .select('id, sub_gallery, category')
+        .eq('image_url', imageUrl);
+
+      if (checkError) {
+        throw checkError;
+      }
+
+      const alreadyInCategory = (existingRows || []).some(
+        (row) => row.sub_gallery === target.sub_gallery || row.category === target.category
+      );
+
+      if (alreadyInCategory) {
+        return { synced: true, duplicate: true, target };
+      }
+
+      const cleanTitle =
+        String(cardTitle || '')
+          .replace(/\s+preview\s*$/i, '')
+          .trim() || target.defaultTitle;
+
+      const galleryPayload = {
+        title: cleanTitle,
+        category: target.category,
+        sub_gallery: target.sub_gallery,
+        caption: '',
+        specs_chip: target.category,
+        image_url: imageUrl
+      };
+
+      const { data: insertedRows, error: insertError } = await supabase
+        .from('portfolio_galleries')
+        .insert([galleryPayload])
+        .select('id');
+
+      if (insertError) {
+        throw insertError;
+      }
+
+      if (!Array.isArray(insertedRows) || insertedRows.length === 0) {
+        throw new Error('Gallery insert returned no saved row. Check portfolio_galleries RLS policies.');
+      }
+
+      return { synced: true, duplicate: false, target };
+    } catch (err) {
+      const reason = err?.message || String(err || 'Unknown gallery sync error');
+      console.warn(`Category gallery sync warning (${section} -> ${target.sub_gallery}):`, err);
+      return { synced: false, error: reason, target };
+    }
+  }
+
   async function upsertSlotPageAsset(page, section, title, imageUrl) {
     let lookupRes = await supabase
       .from('page_assets')
@@ -2629,14 +2732,17 @@ function initStaticPreviewSlotHandlers() {
         await supabase.from('page_assets').delete().eq('id', dup.id);
       }
 
-      // Clean up replaced storage files for this slot
+      // Clean up replaced storage files only when not mirrored in portfolio_galleries
       const staleUrls = new Set(
         existingRows
           .map((row) => row.image_url)
           .filter((url) => url && url !== imageUrl)
       );
       for (const oldUrl of staleUrls) {
-        await removeStorageObjectByUrl(oldUrl, BUCKETS.SITE_ASSETS);
+        const stillInGallery = await isImageReferencedInGallery(oldUrl);
+        if (!stillInGallery) {
+          await removeStorageObjectByUrl(oldUrl, BUCKETS.SITE_ASSETS);
+        }
       }
 
       return updateRes.data[0];
@@ -2769,10 +2875,36 @@ function initStaticPreviewSlotHandlers() {
         }
         if (emptyLabel) emptyLabel.style.display = 'none';
 
-        const successMsg = `Saved "${title}" (${section}) to site-assets & page_assets.`;
-        setSlotStatus(section, 'Saved to site-assets & page_assets.', 'success');
-        showToast(successMsg);
+        // Mirror only the 4 homepage category preview slots into portfolio_galleries
+        let gallerySyncResult = { skipped: true };
+        if (CATEGORY_GALLERY_MAP[section]) {
+          btn.textContent = 'Syncing to gallery...';
+          setSlotStatus(section, 'Saved to page_assets. Syncing to category gallery...', 'info');
+          gallerySyncResult = await syncCategorySlotToGallery(section, title, imageUrl);
+        }
+
+        if (gallerySyncResult.skipped) {
+          setSlotStatus(section, 'Saved to site-assets & page_assets.', 'success');
+          showToast(`Saved "${title}" (${section}) to site-assets & page_assets.`);
+        } else if (gallerySyncResult.synced) {
+          const galleryLabel = gallerySyncResult.target.label;
+          if (gallerySyncResult.duplicate) {
+            setSlotStatus(section, `Saved to page_assets (already in ${galleryLabel} gallery).`, 'success');
+            showToast(`Saved "${title}" to page_assets (already listed in ${galleryLabel} gallery).`);
+          } else {
+            setSlotStatus(section, `Saved & synced to ${galleryLabel} gallery.`, 'success');
+            showToast(`Saved "${title}" and mirrored it to the ${galleryLabel} gallery.`);
+          }
+        } else {
+          const warnMsg = `Saved to page_assets, but ${gallerySyncResult.target.label} gallery sync failed: ${gallerySyncResult.error}`;
+          setSlotStatus(section, warnMsg, 'warning');
+          showToast(warnMsg, true);
+        }
+
         await loadAssets();
+        if (gallerySyncResult.synced && !gallerySyncResult.duplicate) {
+          await loadPortfolio();
+        }
       } catch (err) {
         console.error(`Error saving preview card (${section}) at ${step} step:`, err);
         const stepLabel = step === 'storage' ? 'Storage upload failed' : 'page_assets save failed';
