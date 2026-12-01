@@ -3107,6 +3107,82 @@
     });
   }
 
+  /**
+   * 13. LIVE CUSTOMER REVIEWS LOADER (index.html #reviewsTrack)
+   * Fetches reviews from Supabase ordered by created_at desc and renders them
+   * into #reviewsTrack, keeping default HTML cards intact on error or empty data.
+   */
+  async function loadCustomerReviews() {
+    const track = document.getElementById('reviewsTrack');
+    if (!track) return;
+
+    try {
+      const { data, error } = await queryTableWithFallback(
+        'reviews',
+        (client) =>
+          client
+            .from('reviews')
+            .select('*')
+            .order('created_at', { ascending: false }),
+        'select=*&order=created_at.desc'
+      );
+
+      if (error || !Array.isArray(data) || data.length === 0) {
+        return;
+      }
+
+      const validReviews = data.filter(
+        (item) => item && String(item.review_text || '').trim() && String(item.client_name || '').trim()
+      );
+      if (validReviews.length === 0) {
+        return;
+      }
+
+      const filledStarSvg =
+        '<svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"></polygon></svg>';
+      const emptyStarSvg =
+        '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" opacity="0.35" aria-hidden="true"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"></polygon></svg>';
+
+      const html = validReviews
+        .map((item) => {
+          const parsedRating = Number(item.rating);
+          const rating = Number.isFinite(parsedRating)
+            ? Math.min(5, Math.max(1, Math.round(parsedRating)))
+            : 5;
+
+          let starsMarkup = '';
+          for (let i = 0; i < 5; i += 1) {
+            starsMarkup += i < rating ? filledStarSvg : emptyStarSvg;
+          }
+
+          const rawQuote = String(item.review_text || '').trim().replace(/^["']+|["']+$/g, '');
+          const clientName = String(item.client_name || '').trim();
+          const clientLocation = String(item.client_location || '').trim();
+
+          return `
+            <article class="review-card">
+              <div class="review-stars" aria-label="${rating} out of 5 stars">${starsMarkup}</div>
+              <p class="review-quote">"${escapeHtmlText(rawQuote)}"</p>
+              <div class="review-author">
+                <span class="review-author-name">${escapeHtmlText(clientName)}</span>
+                ${clientLocation ? `<span class="review-author-meta">${escapeHtmlText(clientLocation)}</span>` : ''}
+              </div>
+            </article>
+          `;
+        })
+        .join('');
+
+      track.innerHTML = html;
+
+      // Recalculate slider offsets and prev/next button disabled states after dynamic render
+      requestAnimationFrame(() => {
+        window.dispatchEvent(new Event('resize'));
+      });
+    } catch (err) {
+      console.warn('Could not load live customer reviews, keeping default cards:', err);
+    }
+  }
+
   // Self-Initialization on DOMContentLoaded
   document.addEventListener('DOMContentLoaded', () => {
     initRadialWaveWatermarks();
@@ -3115,6 +3191,7 @@
     initMobileNav();
     initHeroImageCarousel();
     initGalleryMasonry();
+    loadCustomerReviews();
     loadCatalog();
     loadProductDetail();
     initContactForm();
@@ -3128,6 +3205,7 @@
     generateWhatsAppLink,
     layoutGalleryMasonry,
     fetchPortfolioGalleries,
+    loadCustomerReviews,
     STUDIO_WHATSAPP_NUMBER,
     STUDIO_EMAIL
   };
